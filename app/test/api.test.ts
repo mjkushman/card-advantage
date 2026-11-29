@@ -2,29 +2,42 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { CardIndex } from '../src/cards/cardIndex.js';
 import type { CardStore } from '../src/cards/scryfallBulk.js';
-import { deckText, fixtureIndex } from './helpers.js';
+import { deckText, fixtureIndex, fixtureTags } from './helpers.js';
 
 const index = await fixtureIndex();
 const updatedAt = new Date('2026-01-01T00:00:00Z');
+const tags = await fixtureTags();
 const text = (t: string) => ({ source: { type: 'text', text: t } });
 const analyze = (store: CardStore, payload: unknown) => buildApp(store).inject({ method: 'POST', url: '/api/analyze', payload: payload as object });
 
 describe('GET /api/health', () => {
-  it('returns 503 until card data loads, then 200', async () => {
+  it('returns 503 until both card and tag data load, then 200', async () => {
     const store: CardStore = {};
     const app = buildApp(store);
     const starting = await app.inject('/api/health');
     expect(starting.statusCode).toBe(503);
-    expect(starting.json()).toEqual({ status: 'starting', cardData: { ready: false, updatedAt: null } });
+    expect(starting.json()).toEqual({
+      status: 'starting',
+      cardData: { ready: false, updatedAt: null },
+      tagData: { ready: false, updatedAt: null, missingSlugs: [] },
+    });
     Object.assign(store, { index, updatedAt });
+    const cardsOnly = await app.inject('/api/health');
+    expect(cardsOnly.statusCode).toBe(503);
+    expect(cardsOnly.json()).toMatchObject({ status: 'starting', cardData: { ready: true }, tagData: { ready: false } });
+    store.tags = { ...tags, missingSlugs: ['gone'] };
     const ready = await app.inject('/api/health');
     expect(ready.statusCode).toBe(200);
-    expect(ready.json()).toEqual({ status: 'ok', cardData: { ready: true, updatedAt: '2026-01-01T00:00:00.000Z' } });
+    expect(ready.json()).toEqual({
+      status: 'ok',
+      cardData: { ready: true, updatedAt: '2026-01-01T00:00:00.000Z' },
+      tagData: { ready: true, updatedAt: '2026-01-02T00:00:00.000Z', missingSlugs: ['gone'] },
+    });
   });
 });
 
 describe('POST /api/analyze', () => {
-  const ready: CardStore = { index, updatedAt };
+  const ready: CardStore = { index, updatedAt, tags };
 
   it.each([
     ['0 decks', { decks: [] }],
@@ -45,8 +58,8 @@ describe('POST /api/analyze', () => {
     expect(res.statusCode).toBe(413);
   });
 
-  it('returns 503 with Retry-After while card data is loading', async () => {
-    const res = await analyze({}, { decks: [text('Sol Ring')] });
+  it.each([['no data', {}], ['card data only', { index, updatedAt }], ['tag data only', { tags }]])('returns 503 with Retry-After with %s', async (_label, store) => {
+    const res = await analyze(store, { decks: [text('Sol Ring')] });
     expect(res.statusCode).toBe(503);
     expect(res.headers['retry-after']).toBe('10');
     expect(res.json()).toEqual({ error: 'CARD_DATA_UNAVAILABLE', message: 'Card data is still loading. Try again shortly.' });
@@ -63,6 +76,7 @@ describe('POST /api/analyze', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.cardDataUpdatedAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(body.tagDataUpdatedAt).toBe('2026-01-02T00:00:00.000Z');
     expect(body.decks.map((d: { index: number; name: string; status: string }) => [d.index, d.name, d.status])).toEqual([
       [0, 'Mine', 'ok'],
       [1, 'Deck 2', 'error'],
@@ -77,11 +91,22 @@ describe('POST /api/analyze', () => {
       colorIdentity: ['W', 'U', 'B', 'G'],
     });
     expect(body.decks[0].analysis).toMatchObject({ gameChangers: { count: 1, cards: ['Rhystic Study'] }, landCount: 97, nonlandCount: 3 });
+    expect(body.decks[0].analysis.categories).toEqual({
+      tutors: { count: 0, cards: [] },
+      ramp: { count: 1, cards: ['Sol Ring'] },
+      fastMana: { count: 1, cards: ['Sol Ring'] },
+      interaction: { count: 0, cards: [] },
+      counterspells: { count: 0, cards: [] },
+      boardWipes: { count: 0, cards: [] },
+      cardDraw: { count: 1, cards: ['Rhystic Study'] },
+      extraTurns: { count: 0, cards: [] },
+      massLandDenial: { count: 0, cards: [] },
+    });
   });
 
   it('reports unexpected errors per deck without internals', async () => {
     const broken = { get: () => { throw new Error('secret detail'); } } as unknown as CardIndex;
-    const res = await analyze({ index: broken, updatedAt }, { decks: [text('Sol Ring')] });
+    const res = await analyze({ index: broken, updatedAt, tags }, { decks: [text('Sol Ring')] });
     expect(res.statusCode).toBe(200);
     expect(res.json().decks[0].errors).toEqual([{ code: 'INTERNAL_ERROR', message: expect.any(String) }]);
     expect(res.body).not.toContain('secret detail');

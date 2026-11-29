@@ -45,7 +45,7 @@ for (const raw of extraCards) addToIndex(index, toCard(raw)!);
 const ATRAXA = "Atraxa, Praetors' Voice";
 const codes = (issues: { code: string }[]) => issues.map((i) => i.code);
 const validate = (text: string) => validateDeck(text, index);
-const analyzeOne = (text: string) => analyzeDecks({ decks: [{ source: { type: 'text', text } }] }, index, console)[0];
+const analyzeOne = (text: string) => analyzeDecks({ decks: [{ source: { type: 'text', text } }] }, { cards: index, tags: new Map() }, console)[0];
 
 describe('deck size boundaries', () => {
   it('accepts exactly 100 cards', () => {

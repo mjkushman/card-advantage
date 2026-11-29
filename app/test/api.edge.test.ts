@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { CardStore } from '../src/cards/scryfallBulk.js';
-import { deckText, fixtureIndex } from './helpers.js';
+import { deckText, fixtureIndex, fixtureTags } from './helpers.js';
 
-const ready: CardStore = { index: await fixtureIndex(), updatedAt: new Date('2026-01-01T00:00:00Z') };
+const ready: CardStore = { index: await fixtureIndex(), updatedAt: new Date('2026-01-01T00:00:00Z'), tags: await fixtureTags() };
 const text = (t: string) => ({ source: { type: 'text', text: t } });
 const post = (payload: unknown) => buildApp(ready).inject({ method: 'POST', url: '/api/analyze', payload: payload as object });
 const postRaw = (body: string, contentType: string) =>

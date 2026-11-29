@@ -4,10 +4,15 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyBaseLogger } from 'fastify';
+import rawTagCategories from '../analysis/data/tag-categories.json' with { type: 'json' };
 import { loadCardFile, type CardIndex } from './cardIndex.js';
+import { buildTagIndex, checkCategoryRoots, loadTagFile, type TagIndex } from './tagIndex.js';
+
+const tagCategories = checkCategoryRoots(rawTagCategories);
 
 export interface CardData { index: CardIndex; updatedAt: Date }
-export type CardStore = Partial<CardData>;
+export interface TagData { index: TagIndex; updatedAt: Date; missingSlugs: string[] }
+export type CardStore = Partial<CardData> & { tags?: TagData };
 
 export interface BulkOptions {
   dir: string;
@@ -18,6 +23,10 @@ export interface BulkOptions {
 
 export interface CardDataOptions extends BulkOptions {
   minCards?: number;
+}
+
+export interface TagDataOptions extends BulkOptions {
+  minTags?: number;
 }
 
 export interface BulkSpec<T> {
@@ -118,5 +127,27 @@ export function startCardData(store: CardStore, options: CardDataOptions): void 
   retryForever('Card data', options.log, async () => {
     Object.assign(store, await loadCardData(options));
     options.log.info({ names: store.index!.size, updatedAt: store.updatedAt }, 'Card data ready');
+  });
+}
+
+export async function loadTagData({ minTags = 1_000, ...options }: TagDataOptions): Promise<TagData> {
+  const { data: tags, updatedAt } = await loadBulk({
+    label: 'Tag data',
+    type: 'oracle-tags',
+    fileName: 'oracle-tags.jsonl.gz',
+    parse: loadTagFile,
+    check: (tags) => {
+      if (tags.length < minTags) throw new Error(`Scryfall bulk download has only ${tags.length} tags; expected at least ${minTags}`);
+    },
+  }, options);
+  const { index, missingSlugs } = buildTagIndex(tags, tagCategories);
+  if (missingSlugs.length) options.log.warn({ missingSlugs }, 'Tag category slugs not found in tag data');
+  return { index, updatedAt, missingSlugs };
+}
+
+export function startTagData(store: CardStore, options: TagDataOptions): void {
+  retryForever('Tag data', options.log, async () => {
+    store.tags = await loadTagData(options);
+    options.log.info({ cards: store.tags.index.size, updatedAt: store.tags.updatedAt }, 'Tag data ready');
   });
 }

@@ -33,12 +33,16 @@ const schema = {
 
 export function analyzeRoutes(app: FastifyInstance, store: CardStore): void {
   app.post<{ Body: AnalyzeInput }>('/api/analyze', { schema, bodyLimit: 128 * 1024 }, async (req, reply) => {
-    if (!store.index) {
+    if (!store.index || !store.tags) {
       return reply
         .code(503)
         .header('Retry-After', '10')
         .send({ error: 'CARD_DATA_UNAVAILABLE', message: 'Card data is still loading. Try again shortly.' });
     }
-    return { cardDataUpdatedAt: store.updatedAt!.toISOString(), decks: analyzeDecks(req.body, store.index, req.log) };
+    return {
+      cardDataUpdatedAt: store.updatedAt!.toISOString(),
+      tagDataUpdatedAt: store.tags.updatedAt.toISOString(),
+      decks: analyzeDecks(req.body, { cards: store.index, tags: store.tags.index }, req.log),
+    };
   });
 }
