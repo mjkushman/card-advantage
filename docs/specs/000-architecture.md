@@ -262,6 +262,7 @@ app/                 package.json, tsconfig.json, Dockerfile
 forge-service/       Dockerfile, package.json, tsconfig.json (TS runner, no runtime deps)
   src/server.ts      node:http server: /healthz, /v1/matches
   src/runner.ts      temp dir, spawn java sim, kill budget, output capture
+  src/config.ts      env config, read once at startup
   test/              runner tests with a fake process (no Forge needed)
   spike/             spike script, .dck decks, captured logs (spec 002)
 .github/workflows/   ci.yml, forge-bump.yml
@@ -286,7 +287,7 @@ docs/specs/, docs/design.md
 1. **App skeleton, card data, and text import** (spec 001). Covers compose with app only, CI, the Scryfall `oracle_cards` index, the paste-text parser, validation, and `POST /api/analyze` with Game Changers, curve, and avg CMC. If it runs long, split it into 1a (skeleton, card data, health) and 1b (import and analyze).
 2. **Forge spike and forge-service.** This slice can run **in parallel with 1** because it touches only `forge-service/`.
    - **2a** (spec 002, PR #2): Dockerfile pinning 2.0.16 and the go/no-go spike. **Verdict: GO-POD** (results in `docs/specs/002-forge-spike-results.md`).
-   - **2a.2** (after PR #2 merges, its own PR): the TS runner with `/healthz` and the streaming `/v1/matches`, including the fatal-marker fail-fast. Tested with a fake process.
+   - **2a.2** (spec 002 section D, two PRs in order): **2a.2a** the process runner module (`runner.ts`: temp dir, spawn, kill budget, fatal-marker fail-fast, output caps) plus the forge-service CI job; **2a.2b** the `node:http` server (`/healthz`, streaming `/v1/matches`, validation, single-flight, shutdown) and the Dockerfile runner stage. Both are tested with a fake process.
    - **2b** (after 1 and 2a.2 merge): compose wiring, `app/src/forge/` (`toDck`, `parseSimLog` with every layer-3 rule of the simulation deck gate, the NDJSON client), golden decks, contract tests, and a re-measurement of per-game time with the golden decks.
 3. **Category analysis and scoring** (spec 003, sub-slices 3a → 3b → 3c, each merged before the next starts): `oracle_tags` ingest, the categories, POWER, SPEED, breakdown, and estimated bracket.
 4. **Commander Spellbook combos:** the combo term in POWER and the bracket floor.
@@ -315,9 +316,9 @@ docs/specs/, docs/design.md
 - Moxfield is never called. Its URLs get paste instructions.
 - No calibration decks yet, so score calibration stays future work.
 - Design: the neutral look and palette in `docs/design.md`.
+- A blocked deck means no simulation runs at all: `POST /api/simulations` refuses the whole request with 422 `DECKS_NOT_SIMULATABLE` and per-deck reasons. Dropping a deck would silently change the pod.
+- A Turn 0 game fails the whole job (`DECK_LOAD_FAILED`). It means a deck loaded empty, so the other games are bogus too.
+- No memory of Forge-rejected cards across jobs. The job already fails in about 6 s, and remembering would need state across restarts.
 
 ## Open questions
 - Project license and repo visibility (affects only the distribution notes above).
-- If one of several submitted decks is blocked, should the request be refused or simulated without it? *Default: refuse with 422 and per-deck reasons.* Dropping a deck silently changes the pod.
-- Should a Turn 0 game fail the whole job, or only be discarded? *Default: fail the job (`DECK_LOAD_FAILED`).* It means a deck loaded empty, so the other games are bogus too.
-- Should the app remember which cards Forge rejected, so later jobs with those cards are blocked before queueing? *Default: no.* The job already fails in about 6 s, and it would need state across restarts.
