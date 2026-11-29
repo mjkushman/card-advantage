@@ -44,12 +44,14 @@ export function toCard(raw: any): Card | undefined {
   };
 }
 
+// Commander-playable beats not_legal, then an exact full name beats another card's face name; ties keep the first seen.
+const rank = (card: Card, key: string) =>
+  (card.legalCommander !== 'not_legal' ? 2 : 0) + (normalizeName(card.name) === key ? 1 : 0);
+
 export function addToIndex(index: CardIndex, card: Card): void {
   for (const key of new Set([card.name, ...card.faceNames].map(normalizeName))) {
     const existing = index.get(key);
-    if (!existing || (existing.legalCommander === 'not_legal' && card.legalCommander !== 'not_legal')) {
-      index.set(key, card);
-    }
+    if (!existing || rank(card, key) > rank(existing, key)) index.set(key, card);
   }
 }
 
