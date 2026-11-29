@@ -1,0 +1,5 @@
+.claude
+.cursor
+app/data/
+node_modules/
+dist/
