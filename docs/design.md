@@ -14,9 +14,13 @@ The app answers one question: "Are these decks at a similar power level?" Every 
 
 Tokens are CSS custom properties defined once in `app/public/tokens.css`. It's the only file allowed to contain raw color, size, or font values, and it loads before any other stylesheet. Components use `var(--token)` only. If you need a value that isn't here, add a token and update this guide. Don't hard-code it.
 
-Allowed exceptions in other stylesheets: `0`, percentages, unitless multipliers, and the breakpoint widths inside `@media` (`480px`, `768px`, `1024px`), because custom properties don't work in media queries. SVG geometry (viewBox, positions, bar heights, corner `rx`) is set as attributes from named constants in the rendering modules, since the CSP forbids `style` attributes; SVG colors and fonts still come only from token-backed CSS classes.
+Allowed exceptions in other stylesheets: `0`, percentages, unitless multipliers, the breakpoint widths inside `@media` (`480px`, `768px`, `1024px`), because custom properties don't work in media queries, and `1px` width/height inside the `.visually-hidden` utility. SVG geometry (viewBox, positions, bar heights, corner `rx`) is set as attributes from named constants in the rendering modules, since the CSP forbids `style` attributes; SVG colors and fonts still come only from token-backed CSS classes.
 
-Theme follows `prefers-color-scheme`. A `[data-theme="light|dark"]` attribute on `<html>` overrides it.
+### Theme
+
+- Theme follows the OS. `tokens.css` sets `color-scheme: light dark` on `:root` and defines each themed token once as `light-dark(<light>, <dark>)`, using the Light and Dark columns below. There are no separate dark blocks or `prefers-color-scheme` queries.
+- A `[data-theme="light"]` or `[data-theme="dark"]` attribute on `<html>` overrides the OS by setting `color-scheme: light` or `color-scheme: dark`. It never redefines tokens.
+- `index.html` includes `<meta name="color-scheme" content="light dark">` so native controls, scrollbars, and the pre-CSS page background match the theme.
 
 ### Color
 
@@ -65,6 +69,10 @@ Deck colors are for identity markers only: points, legend swatches, mana-curve b
 
 Use `font-variant-numeric: tabular-nums` on all stats so the columns line up. Use rem units so text respects the user's font size. Don't set text smaller than `--text-sm`.
 
+- **Headline style (`.headline`):** the Bracket, Power, and Speed `<h4>`s in a deck result card share the `.headline` class: `--text-lg` / `--leading-lg`, `--weight-semibold`, `tabular-nums`.
+- **Inline `code`:** `--font-mono` at the inherited size (`font-size: inherit`, never below `--text-sm`). No background or border.
+- **Long user text** (card names, commander names, error and warning messages) wraps with `overflow-wrap: anywhere` inside cards, so a long unbroken string never widens the card or the page.
+
 ### Spacing
 
 Use a 4px base. Only these steps are allowed.
@@ -85,17 +93,17 @@ Use a 4px base. Only these steps are allowed.
 | `--size-chart-max` | `32rem` | Scatter plot max width |
 | `--size-list-column` | `12rem` | Column width for card lists past 10 cards |
 | `--size-target` | `44px` | Min height (and width) of buttons and `<summary>` targets |
-| `--border-width` | `1px` | Dividers, input and tag borders, leader lines |
+| `--border-width` | `1px` | Card and panel borders, dividers, input and tag borders, leader lines |
 | `--border-width-thick` | `4px` | Deck-card left border, notice and banner left border |
 | `--opacity-disabled` | `0.5` | Natively disabled buttons only |
 | `--radius-sm` | `4px` | Inputs, buttons, tags |
-| `--radius-md` | `8px` | Cards, panels, banners |
-| `--shadow-1` | `0 1px 2px rgb(0 0 0 / 0.08)` (dark: `none`, use the border) | Cards only |
+| `--radius-md` | `8px` | Cards, panels, banners (not notices) |
+| `--shadow-1` | `0 1px 2px light-dark(rgb(0 0 0 / 0.08), transparent)` (dark: transparent, the card border carries the edge) | Cards only |
 | `--focus-ring` / `--focus-offset` | `2px solid var(--color-accent)` / `2px` | `outline` and `outline-offset` on all focusable elements |
 | `--duration-fast` | `150ms` | Hover/press color changes, toggle |
 | `--duration-progress` | `300ms` | Progress bar width |
 
-Use one elevation level only: cards sit on the page, and nothing floats over them except the browser's native `<dialog>`. Under `@media (prefers-reduced-motion: reduce)`, set both durations to `0ms` and stop the spinner (show its static icon and keep the text).
+Every card and panel (input card, result card, chart panel) has a `--border-width` `--color-border` border on all sides in both themes; deck cards then override the left side with their deck-color `--border-width-thick` border. Use one elevation level only: cards sit on the page, and nothing floats over them except the browser's native `<dialog>`. Under `@media (prefers-reduced-motion: reduce)`, set both durations to `0ms` and stop the spinner (show its static icon and keep the text).
 
 ### Breakpoints
 
@@ -116,7 +124,7 @@ Design mobile first, from 320px wide with no horizontal scroll.
 ### Deck input card
 
 - The page always shows four fixed input cards, Deck 1 to Deck 4. There's no "Add deck" or "Remove". The box number is the deck's identity everywhere (color, shape, label), even if earlier boxes are left blank.
-- A `--color-surface` card with `--radius-md` and `--shadow-1`. The header shows the deck marker (shape in deck color, `aria-hidden`) and "Deck N".
+- A `--color-surface` card with `--radius-md`, `--shadow-1`, the `--color-border` card border, and the deck-color `--border-width-thick` left border. The header shows the deck marker (shape in deck color, `aria-hidden`) and "Deck N".
 - **Source toggle (future, with URL import):** a segmented control built from two radio inputs in a `<fieldset>` with `<legend class="visually-hidden">Deck source</legend>`, labeled "URL" and "Paste list". Arrow keys move between them (native radio behavior). The selected segment uses the accent border and text, and the unselected one is muted.
 - **URL mode:** `<input type="url">` with a visible `<label>` ("Archidekt or Moxfield URL") and placeholder `https://archidekt.com/decks/…`.
 - **Paste mode** (the only mode until URL import exists): a `<textarea>` with a visible `<label>` ("Deck N decklist"), in `--font-mono`, 8 rows, resizable vertically, with helper text "One card per line, e.g. `1 Sol Ring`".
@@ -134,11 +142,15 @@ Order: scatter plot, then summary table (side by side from 1024px; together they
 
 ### Deck result card
 
-Same card styling as the input card (deck-color `--border-width-thick` left border, marker, "Deck N"). Sections, in order, each after the header with an `<h3>`:
+Same card styling as the input card (card border, deck-color `--border-width-thick` left border, marker, "Deck N").
 
-1. **Header:** marker and "Deck N" as the card title (the deck's own name isn't shown), commander name(s) (partners joined with " + "), and color identity as letter tags (`W U B R G`, or `C` for colorless) in `--font-mono`, `--radius-sm`, `--color-border-strong` border, each with a visually hidden full name ("White"). Don't color the tags with mana colors: they'd compete with the deck palette.
-2. **Warnings** (if any, `<h3>` "Warnings"): each a notice with a `--border-width-thick` `--color-border-strong` left border, ⓘ icon (`aria-hidden`), and the message in `--color-text`. If a warning has `cards`, list them in a collapsed `<details>`. Warnings never hide results.
-3. **Bracket:** the section's `<h3>` is "Bracket {value}" (for example "Bracket 3") in `--text-lg` semibold, with the muted label "Estimated minimum" beneath it. If `notChecked` includes `combos`, add the muted line "Combos not checked, so this could be higher." That is the only not-checked note shown here; never show raw `notChecked` keys to users. Below it, the reasons as a list (message, then cards in `--text-sm`), or "No Bracket 3 or 4 triggers found." when there are none. No status color: a high bracket isn't an error.
+**Heading levels:** the card is an `<article aria-labelledby="…">` pointing at its title. The title "Deck N" is the card's `<h3>` (results sit under the Results `<h2>`). Every section heading inside the card is an `<h4>`: "Couldn't analyze", "Warnings", "Bracket N", "Power …", "Speed …", and later "Game Changers", "Categories", "Mana curve". Never skip a level and never use a bare bold paragraph as a heading.
+
+Sections, in order, each after the header with an `<h4>`:
+
+1. **Header:** marker and "Deck N" as the card's `<h3>` title (the deck's own name isn't shown), commander name(s) (partners joined with " + "), and color identity as letter tags (`W U B R G`, or `C` for colorless) in `--font-mono`, `--radius-sm`, `--color-border-strong` border, each with a visually hidden full name ("White"). Don't color the tags with mana colors: they'd compete with the deck palette.
+2. **Warnings** (if any, `<h4>` "Warnings"): each a notice (see Notice below) with an ⓘ icon (`aria-hidden`) and the message in `--color-text`. If a warning has `cards`, list them in a collapsed `<details>`. Warnings never hide results.
+3. **Bracket:** the section's `<h4>` is "Bracket {value}" (for example "Bracket 3") in the headline style, with the muted label "Estimated minimum" beneath it. If `notChecked` includes `combos`, add the muted line "Combos not checked, so this could be higher." That is the only not-checked note shown here; never show raw `notChecked` keys to users. Below it, the reasons as a list (message, then cards in `--text-sm`), or "No Bracket 3 or 4 triggers found." when there are none. No status color: a high bracket isn't an error.
 4. **Power** and **Speed:** see Score breakdown.
 5. **Game Changers:** the count, with names in a collapsed list (see Card lists).
 6. **Categories:** a two-column list (`<dl>` or table) in this fixed order: Tutors, Ramp, Fast mana, Interaction, Counterspells, Board wipes, Card draw, Extra turns, Mass land denial. Indent Counterspells and Board wipes by `--space-4` with the muted prefix "of which" since they're subsets of Interaction. Counts right-aligned. A count of 0 is plain text, not expandable.
@@ -147,14 +159,18 @@ Same card styling as the input card (deck-color `--border-width-thick` left bord
 **Error deck:** the card shows, in order:
 
 1. The header (marker and "Deck N" only).
-2. The error banner pattern with the `<h3>` "Couldn't analyze" (⚠ `aria-hidden`), listing every error message, each with its `cards` collapsed if present.
+2. The error banner pattern with the `<h4>` "Couldn't analyze" (one ⚠, `aria-hidden`, in the heading only), listing every error message as plain list items (no per-item icon), each with its `cards` collapsed if present.
 3. Its warnings, if any, in the Warnings section as above. They often explain the error (an `UNKNOWN_CARDS` warning explains a `WRONG_DECK_SIZE` error), so they stay.
 
 Everything else (bracket, scores, Game Changers, categories, curve) is replaced by the banner. No placeholders.
 
+### Notice
+
+The neutral pattern for warnings: a `--border-width-thick` `--color-border-strong` left border and `--space-3` left padding. No background, no radius, no other borders. Text in `--color-text`, icon ⓘ (`aria-hidden`). Stack notices with `--space-2` between them. It is deliberately quieter than the error banner.
+
 ### Score breakdown
 
-Show each score as an `<h3>` heading line ("Power 5.4 / 10", always one decimal, semibold, `tabular-nums`) followed by a compact `<table>` with one row per term, in API order, named by that heading (`aria-labelledby`) and with `<th scope="col">` headers Term, Points, Count, Cards. Use a table, not a stack of labeled bars, so the numbers align.
+Show each score as an `<h4>` heading line ("Power 5.4 / 10", always one decimal, in the headline style) followed by a compact `<table>` with one row per term, in API order, named by that `<h4>` through `aria-labelledby` (give each heading a unique id, e.g. `deck-2-power`) and with `<th scope="col">` headers Term, Points, Count, Cards. Use a table, not a stack of labeled bars, so the numbers align.
 
 | Column | Content |
 |---|---|
@@ -203,14 +219,14 @@ Not part of the page until simulation exists. Show these in a status panel under
   - **First run** (no results yet): a skeleton in the result area (`--color-border` blocks roughly the size of the real content, no shimmer).
   - **Re-run:** no skeleton. The previous results stay visible as stale results: a muted "Previous results" label directly under the Results `<h2>`, and `aria-busy="true"` on the results region. "Muted" means the label only: don't lower the opacity or color of the results, which would drop text below 4.5:1.
   - **Success:** results are replaced, the label and `aria-busy` are removed, the status reads "Analysis complete.", and focus moves to the Results `<h2>`.
-- **Error:** the error banner pattern (`--color-danger-bg`, `--border-width-thick` `--color-danger` left border, ⚠ icon, plain-language message in `--color-text`, secondary "Try again"), scoped to where the failure happened. A failed request shows it at page level above the results, with `tabindex="-1"` and focus moved to it; earlier results stay, and the "Previous results" label and `aria-busy` are removed. A deck fetch failure (with URL import) appears on that deck card ("Couldn't load this deck. Check that it's public.") with a Retry button. Never use a blank screen or a raw error string.
+- **Error:** the error banner pattern (`--color-danger-bg`, `--border-width-thick` `--color-danger` left border, ⚠ icon, plain-language message in `--color-text`, secondary "Try again"), scoped to where the failure happened. A failed request shows it inside the Results section, directly under the Results `<h2>` and before the results body (skeleton or previous results), with `tabindex="-1"` and focus moved to it; earlier results stay, and the "Previous results" label and `aria-busy` are removed. A deck fetch failure (with URL import) appears on that deck card ("Couldn't load this deck. Check that it's public.") with a Retry button. Never use a blank screen or a raw error string.
 
 ## Accessibility checklist
 
 - Contrast: text 4.5:1, large text and non-text UI (borders, chart marks, focus ring) 3:1. The tokens above already meet this, so only pair them as documented.
 - Keyboard: everything works with Tab, Shift+Tab, Enter, Space, and arrow keys (radios), in visual order. No positive `tabindex`.
 - Focus: `:focus-visible` uses `--focus-ring` on every interactive element. Never remove outlines without a replacement.
-- Labels: every input has a visible `<label>`. Icon-only buttons have an `aria-label`. One `<h1>`, and sections use `<h2>`.
+- Labels: every input has a visible `<label>`. Icon-only buttons have an `aria-label`. One `<h1>`, page sections use `<h2>`, deck cards use `<h3>`, and sections inside a card use `<h4>`.
 - Use the native elements (`<button>`, `<table>`, `<details>`, `<progress>`, `<fieldset>`) before ARIA.
 - Deck identity uses color plus shape plus text, and status uses color plus icon plus text.
 - Hit targets are at least `--size-target` (44×44px). Respect `prefers-reduced-motion`. The page zooms to 200% without horizontal scrolling.
