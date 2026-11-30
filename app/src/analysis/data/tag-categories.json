@@ -1,0 +1,9 @@
+{
+  "tutors":         { "include": ["tutor"], "exclude": ["tutor-land", "tutor-to", "tutors-by-name", "tutor-from-opponent"] },
+  "rampTags":       { "include": ["ramp"] },
+  "interaction":    { "include": ["removal", "counterspell"] },
+  "counterspells":  { "include": ["counterspell"] },
+  "boardWipes":     { "include": ["sweeper"] },
+  "cardDraw":       { "include": ["draw", "life-for-cards", "impulsive-draw", "fact-or-fiction"], "includeExact": ["impulse"] },
+  "extraTurns":     { "include": ["extra-turn"] }
+}

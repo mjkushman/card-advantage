@@ -17,6 +17,7 @@ export interface Card {
   oracleText: string;
   layout: string;
   faceNames: string[];
+  hasLandFace: boolean;
 }
 
 export type CardIndex = Map<string, Card>;
@@ -41,6 +42,7 @@ export function toCard(raw: any): Card | undefined {
     oracleText: faces.length ? faces.map((f) => f.oracle_text ?? '').join('\n') : raw.oracle_text ?? '',
     layout: raw.layout,
     faceNames: faces.map((f) => f.name),
+    hasLandFace: faces.some((f) => f.type_line?.includes('Land') ?? false),
   };
 }
 
@@ -55,12 +57,15 @@ export function addToIndex(index: CardIndex, card: Card): void {
   }
 }
 
+export async function* readJsonl(path: string): AsyncGenerator<any> {
+  const lines = createInterface({ input: pipeline(createReadStream(path), createGunzip(), () => {}), crlfDelay: Infinity });
+  for await (const line of lines) if (line.trim()) yield JSON.parse(line);
+}
+
 export async function loadCardFile(path: string): Promise<CardIndex> {
   const index: CardIndex = new Map();
-  const lines = createInterface({ input: pipeline(createReadStream(path), createGunzip(), () => {}), crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (!line.trim()) continue;
-    const card = toCard(JSON.parse(line));
+  for await (const raw of readJsonl(path)) {
+    const card = toCard(raw);
     if (card) addToIndex(index, card);
   }
   return index;

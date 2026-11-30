@@ -5,24 +5,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { startCardData, type CardStore } from '../src/cards/scryfallBulk.js';
-import { FIXTURE } from './helpers.js';
+import { startCardData, startTagData, type CardStore } from '../src/cards/scryfallBulk.js';
+import { FIXTURE, TAG_FIXTURE, fixtureTags } from './helpers.js';
 
-const fixture = await readFile(FIXTURE);
+const files = { 'oracle-cards': await readFile(FIXTURE), 'oracle-tags': await readFile(TAG_FIXTURE) };
 let scryfallUp = false;
+let tagsUp = true;
 const server = createServer((req, res) => {
-  if (!scryfallUp) return res.writeHead(503).end();
-  if (req.url === '/bulk-data/oracle-cards') {
+  const type = req.url!.split('/').pop()!.replace('.jsonl.gz', '') as keyof typeof files;
+  if (!scryfallUp || (type === 'oracle-tags' && !tagsUp)) return res.writeHead(503).end();
+  if (req.url!.startsWith('/bulk-data/')) {
     const { port } = server.address() as AddressInfo;
-    return res.end(JSON.stringify({ jsonl_download_uri: `http://127.0.0.1:${port}/file.jsonl.gz` }));
+    return res.end(JSON.stringify({ jsonl_download_uri: `http://127.0.0.1:${port}/${type}.jsonl.gz` }));
   }
-  res.end(fixture);
+  res.end(files[type]);
 });
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 afterAll(() => server.close());
 afterEach(() => vi.restoreAllMocks());
 
-it('retries after 1, 5, then every 15 minutes, and serves requests once a retry succeeds', async () => {
+function captureRetries() {
   const realSetTimeout = globalThis.setTimeout;
   const retries: { run: () => void; delay: number }[] = [];
   vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, delay?: number) => {
@@ -32,8 +34,12 @@ it('retries after 1, 5, then every 15 minutes, and serves requests once a retry 
     }
     return realSetTimeout(fn, delay);
   }) as typeof setTimeout);
+  return retries;
+}
 
-  const store: CardStore = {};
+it('retries after 1, 5, then every 15 minutes, and serves requests once a retry succeeds', async () => {
+  const retries = captureRetries();
+  const store: CardStore = { tags: await fixtureTags() };
   const app = buildApp(store);
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const dir = await mkdtemp(join(tmpdir(), 'card-retry-'));
@@ -53,4 +59,29 @@ it('retries after 1, 5, then every 15 minutes, and serves requests once a retry 
   const analyze = await app.inject({ method: 'POST', url: '/api/analyze', payload: { decks: [{ source: { type: 'text', text: '1 Sol Ring' } }] } });
   expect(analyze.statusCode).toBe(200);
   expect(retries).toHaveLength(4);
+});
+
+it('retries tag data independently of card data', async () => {
+  const retries = captureRetries();
+  scryfallUp = true;
+  tagsUp = false;
+  const store: CardStore = {};
+  const app = buildApp(store);
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const options = { dir: await mkdtemp(join(tmpdir(), 'tag-retry-')), maxAgeHours: 24, log, baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  startCardData(store, { ...options, minCards: 0 });
+  startTagData(store, { ...options, minTags: 0 });
+
+  await vi.waitFor(() => {
+    expect(store.index).toBeDefined();
+    expect(retries).toHaveLength(1);
+  });
+  const health = await app.inject('/api/health');
+  expect(health.statusCode).toBe(503);
+  expect(health.json()).toMatchObject({ cardData: { ready: true }, tagData: { ready: false } });
+
+  tagsUp = true;
+  retries[0].run();
+  await vi.waitFor(() => expect(store.tags).toBeDefined());
+  expect((await app.inject('/api/health')).statusCode).toBe(200);
 });
