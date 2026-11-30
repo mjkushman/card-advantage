@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Card Advantage</title>
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <main class="page">
+    <h1>Card Advantage</h1>
+    <p class="muted">Add 1–4 decklists to compare their power level.</p>
+
+    <section aria-labelledby="decks-heading">
+      <h2 id="decks-heading">Decks</h2>
+      <form id="deck-form" novalidate>
+        <div class="grid">
+          <div class="card deck-1">
+            <h3 class="card-title"><span class="marker" aria-hidden="true">●</span> Deck 1</h3>
+            <label for="deck-1">Deck 1 decklist</label>
+            <textarea id="deck-1" rows="8" aria-describedby="deck-1-help"></textarea>
+            <p id="deck-1-help" class="muted">One card per line, e.g. <code>1 Sol Ring</code></p>
+          </div>
+          <div class="card deck-2">
+            <h3 class="card-title"><span class="marker" aria-hidden="true">■</span> Deck 2</h3>
+            <label for="deck-2">Deck 2 decklist</label>
+            <textarea id="deck-2" rows="8" aria-describedby="deck-2-help"></textarea>
+            <p id="deck-2-help" class="muted">One card per line, e.g. <code>1 Sol Ring</code></p>
+          </div>
+          <div class="card deck-3">
+            <h3 class="card-title"><span class="marker" aria-hidden="true">▲</span> Deck 3</h3>
+            <label for="deck-3">Deck 3 decklist</label>
+            <textarea id="deck-3" rows="8" aria-describedby="deck-3-help"></textarea>
+            <p id="deck-3-help" class="muted">One card per line, e.g. <code>1 Sol Ring</code></p>
+          </div>
+          <div class="card deck-4">
+            <h3 class="card-title"><span class="marker" aria-hidden="true">◆</span> Deck 4</h3>
+            <label for="deck-4">Deck 4 decklist</label>
+            <textarea id="deck-4" rows="8" aria-describedby="deck-4-help"></textarea>
+            <p id="deck-4-help" class="muted">One card per line, e.g. <code>1 Sol Ring</code></p>
+          </div>
+        </div>
+        <p id="form-error" class="error" hidden><span aria-hidden="true">⚠</span> Paste at least one decklist.</p>
+        <div class="actions">
+          <button id="analyze" class="primary" type="submit"><span>Analyze</span><span class="busy-label">Analyzing…</span></button>
+          <p id="status" role="status" class="muted"></p>
+        </div>
+      </form>
+    </section>
+
+    <section id="results" aria-labelledby="results-heading" hidden>
+      <h2 id="results-heading" tabindex="-1">Results</h2>
+      <div id="page-error" class="banner" tabindex="-1" hidden>
+        <p><span aria-hidden="true">⚠</span> <span id="page-error-message"></span></p>
+        <button id="retry" class="secondary" type="button">Try again</button>
+      </div>
+      <div id="results-body"></div>
+    </section>
+  </main>
+  <footer class="page muted">
+    <p>Card data from Scryfall. Card Advantage is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+  </footer>
+</body>
+</html>
