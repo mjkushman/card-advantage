@@ -12,7 +12,9 @@ The app answers one question: "Are these decks at a similar power level?" Every 
 
 ## Tokens
 
-Tokens are CSS custom properties defined once in `src/styles/tokens.css` (the only file allowed to contain raw color, size, or font values). Components use `var(--token)` only. If you need a value that isn't here, add a token and update this guide. Don't hard-code it.
+Tokens are CSS custom properties defined once in `app/public/tokens.css`. It's the only file allowed to contain raw color, size, or font values, and it loads before any other stylesheet. Components use `var(--token)` only. If you need a value that isn't here, add a token and update this guide. Don't hard-code it.
+
+Allowed exceptions in other stylesheets: `0`, percentages, unitless multipliers, and the breakpoint widths inside `@media` (`480px`, `768px`, `1024px`), because custom properties don't work in media queries. SVG geometry (viewBox, positions, bar heights, corner `rx`) is set as attributes from named constants in the rendering modules, since the CSP forbids `style` attributes; SVG colors and fonts still come only from token-backed CSS classes.
 
 Theme follows `prefers-color-scheme`. A `[data-theme="light|dark"]` attribute on `<html>` overrides it.
 
@@ -29,6 +31,7 @@ Contrast ratios below were measured against `--color-bg` / `--color-surface`.
 | `--color-border` | `#DADDE3` | `#2E323B` | Decorative dividers only |
 | `--color-border-strong` | `#7D8390` (3.8:1) | `#6B7280` (3.7:1) | Input borders, chart axes (non-text items need 3:1) |
 | `--color-accent` | `#2457C5` (6.5:1) | `#7AA2FF` (7.1:1) | Primary button, links, focus ring |
+| `--color-accent-hover` | `#204EB1` | `#87ABFF` | Primary button hover (10% darker / lighter) |
 | `--color-on-accent` | `#FFFFFF` | `#16181D` | Text on accent (6.5:1 / 7.1:1) |
 | `--color-danger` | `#C62828` (5.6:1) | `#FF8A80` (7.8:1) | Validation and job errors |
 | `--color-success` | `#1F6F43` (6.2:1) | `#6FCF97` (9.3:1) | Job done |
@@ -36,7 +39,7 @@ Contrast ratios below were measured against `--color-bg` / `--color-surface`.
 
 #### Deck palette (categorical, max 4)
 
-This is the Okabe-Ito colorblind-safe set. Light-theme values are darkened so each one has at least 3:1 contrast as a graphic and 4.5:1 as text on a surface. Deck N always uses color N, shape N, and label "Deck N" (or the deck's name) everywhere: input card, table header, chart point, and legend.
+This is the Okabe-Ito colorblind-safe set. Light-theme values are darkened so each one has at least 3:1 contrast as a graphic and 4.5:1 as text on a surface. Deck N always uses color N, shape N, and label "Deck N" everywhere: input card, result card, summary table row, chart point, and legend.
 
 | Token | Light | Dark | Hue | Shape |
 |---|---|---|---|---|
@@ -45,7 +48,7 @@ This is the Okabe-Ito colorblind-safe set. Light-theme values are darkened so ea
 | `--color-deck-3` | `#00785A` (5.5:1) | `#3DBE95` (7.6:1) | Green | Triangle ▲ |
 | `--color-deck-4` | `#A8508A` (5.0:1) | `#E8A0C8` (8.7:1) | Pink | Diamond ◆ |
 
-Deck colors are for identity markers only: points, legend swatches, and a 4px left border on deck cards. Never use them for large fills or as a status color.
+Deck colors are for identity markers only: points, legend swatches, mana-curve bars, and a `--border-width-thick` left border on deck cards. Never use them for large fills or as a status color.
 
 ### Typography
 
@@ -53,10 +56,10 @@ Deck colors are for identity markers only: points, legend swatches, and a 4px le
 |---|---|
 | `--font-sans` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` |
 | `--font-mono` | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` (pasted decklists, card counts) |
-| `--text-sm` | `0.875rem` / line-height `1.4`: helper text, axis ticks, table footnotes |
-| `--text-md` | `1rem` / `1.5`: body, inputs, table cells |
-| `--text-lg` | `1.25rem` / `1.4`: card and section titles |
-| `--text-xl` | `1.75rem` / `1.25`: page title (one per page) |
+| `--text-sm` / `--leading-sm` | `0.875rem` / `1.4`: helper text, axis ticks, card lists, footnotes |
+| `--text-md` / `--leading-md` | `1rem` / `1.5`: body, inputs, table cells |
+| `--text-lg` / `--leading-lg` | `1.25rem` / `1.4`: card and section titles |
+| `--text-xl` / `--leading-xl` | `1.75rem` / `1.25`: page title (one per page) |
 | `--weight-regular` | `400` |
 | `--weight-semibold` | `600`: titles, table headers, key numbers |
 
@@ -72,16 +75,23 @@ Use a 4px base. Only these steps are allowed.
 
 - Inside a card: `--space-4` padding (`--space-6` from 768px up).
 - Between related controls: `--space-2`. Between groups: `--space-4`. Between page sections: `--space-8`.
-- Page max width is `72rem`, with `--space-4` side padding.
+- Page max width is `--size-page-max`, with `--space-4` side padding.
 
-### Radius, elevation, motion
+### Sizes, borders, radius, elevation, motion
 
 | Token | Value | Use |
 |---|---|---|
+| `--size-page-max` | `72rem` | Page content width |
+| `--size-chart-max` | `32rem` | Scatter plot max width |
+| `--size-list-column` | `12rem` | Column width for card lists past 10 cards |
+| `--size-target` | `44px` | Min height (and width) of buttons and `<summary>` targets |
+| `--border-width` | `1px` | Dividers, input and tag borders, leader lines |
+| `--border-width-thick` | `4px` | Deck-card left border, notice and banner left border |
+| `--opacity-disabled` | `0.5` | Natively disabled buttons only |
 | `--radius-sm` | `4px` | Inputs, buttons, tags |
 | `--radius-md` | `8px` | Cards, panels, banners |
 | `--shadow-1` | `0 1px 2px rgb(0 0 0 / 0.08)` (dark: `none`, use the border) | Cards only |
-| `--focus-ring` | `2px solid var(--color-accent)`, `outline-offset: 2px` | All focusable elements |
+| `--focus-ring` / `--focus-offset` | `2px solid var(--color-accent)` / `2px` | `outline` and `outline-offset` on all focusable elements |
 | `--duration-fast` | `150ms` | Hover/press color changes, toggle |
 | `--duration-progress` | `300ms` | Progress bar width |
 
@@ -91,61 +101,109 @@ Use one elevation level only: cards sit on the page, and nothing floats over the
 
 Design mobile first, from 320px wide with no horizontal scroll.
 
-- `< 768px`: one column. Deck cards stack. The stats table scrolls inside its own container (`overflow-x: auto`, first column sticky), never the page.
-- `≥ 768px`: deck inputs in a 2-column grid. Chart and stats table side by side from `1024px`.
+- `< 768px`: one column. Deck cards stack. Tables scroll inside their own container (`overflow-x: auto`, first column sticky), never the page.
+- `≥ 768px`: deck inputs and deck result cards in a 2-column grid (never more, so breakdown tables stay readable). Chart and summary table side by side from `1024px`.
 
 ## Components
 
 ### Primary CTA (button)
 
-- Min height `44px`, padding `--space-2` `--space-4`, `--radius-sm`, `--weight-semibold`, `--color-accent` background, `--color-on-accent` text.
-- Use one primary button per section: "Analyze" in the input section and "Simulate games" in the results section. Other actions are secondary: transparent background, `--color-border-strong` border, `--color-text`.
-- Hover: 10% darker in light theme, 10% lighter in dark theme (define as `--color-accent-hover`). Focus: `--focus-ring`.
-- Disabled: native `disabled` attribute, 50% opacity, `cursor: not-allowed`, with a reason shown in adjacent helper text (for example "Add at least one deck"). While busy: keep the button width, swap the label ("Simulating…"), set `aria-disabled="true"`, and don't remove it from the tab order.
+- Min height `--size-target`, padding `--space-2` `--space-4`, `--radius-sm`, `--weight-semibold`, `--color-accent` background, `--color-on-accent` text.
+- Use one primary button per section: "Analyze" in the input section (and, once simulation exists, "Simulate games" in the results section; don't show it before then). Other actions are secondary: transparent background, `--color-border-strong` border, `--color-text`.
+- Hover: `--color-accent-hover`. Focus: `--focus-ring`.
+- Disabled: native `disabled` attribute, `--opacity-disabled`, `cursor: not-allowed`, with a reason shown in adjacent helper text. While busy: keep the button width, swap the label ("Analyzing…"), set `aria-disabled="true"`, and don't remove it from the tab order.
 
 ### Deck input card
 
-- A `--color-surface` card with `--radius-md` and `--shadow-1`. The header shows the deck marker (shape in deck color), "Deck N", and a secondary "Remove" icon button (44px target, `aria-label="Remove deck N"`).
-- **Source toggle:** a segmented control built from two radio inputs in a `<fieldset>` with `<legend class="visually-hidden">Deck source</legend>`, labeled "URL" and "Paste list". Arrow keys move between them (native radio behavior). The selected segment uses the accent border and text, and the unselected one is muted.
+- The page always shows four fixed input cards, Deck 1 to Deck 4. There's no "Add deck" or "Remove". The box number is the deck's identity everywhere (color, shape, label), even if earlier boxes are left blank.
+- A `--color-surface` card with `--radius-md` and `--shadow-1`. The header shows the deck marker (shape in deck color, `aria-hidden`) and "Deck N".
+- **Source toggle (future, with URL import):** a segmented control built from two radio inputs in a `<fieldset>` with `<legend class="visually-hidden">Deck source</legend>`, labeled "URL" and "Paste list". Arrow keys move between them (native radio behavior). The selected segment uses the accent border and text, and the unselected one is muted.
 - **URL mode:** `<input type="url">` with a visible `<label>` ("Archidekt or Moxfield URL") and placeholder `https://archidekt.com/decks/…`.
-- **Paste mode:** a `<textarea>` in `--font-mono`, 8 rows, resizable vertically, with helper text "One card per line, e.g. `1 Sol Ring`".
-- **Validation error:** shown on blur or submit, never while the user is typing. The field border changes to `--color-danger` and an error message appears below with a ⚠ icon and the text in `--color-danger`, connected through `aria-describedby`. The field gets `aria-invalid="true"`. The message says what to do, for example "Use an Archidekt or Moxfield deck URL." On submit, focus moves to the first invalid field.
-- "+ Add deck" is a secondary button shown after the last card. Hide it at 4 decks and show the muted text "Up to 4 decks".
+- **Paste mode** (the only mode until URL import exists): a `<textarea>` with a visible `<label>` ("Deck N decklist"), in `--font-mono`, 8 rows, resizable vertically, with helper text "One card per line, e.g. `1 Sol Ring`".
+- **Validation error:** shown on submit (and on blur for URL fields), never while the user is typing. The field border changes to `--color-danger` (style it from `[aria-invalid="true"]`) and an error message appears with a ⚠ icon and the text in `--color-danger`. The field gets `aria-invalid="true"`, and the message id is added to its `aria-describedby` alongside the helper id, not in place of it. The message says what to do, for example "Paste at least one decklist." On submit, focus moves to the first invalid field.
 
-### Stats table
+### Results layout
 
-- Use a real `<table>` with a `<caption>` ("Deck comparison"). Each deck is a column (`<th scope="col">` with the deck marker and name) and each metric is a row (`<th scope="row">`), so decks compare across a single row.
-- Row order: Estimated bracket, Power score, Speed score, Game Changers, Tutors, Fast mana, Interaction, Ramp, Mana curve.
-- Numbers are right-aligned and use `tabular-nums`. Scores show their scale ("7.2 / 10").
-- **Drivers:** each count or score cell is a `<details>` element whose `<summary>` is the number. Expanding it lists the contributing cards (`--text-sm`, one per line). Don't use hover-only tooltips.
-- **Mana curve:** a small inline bar chart (CMC 0–7+) using the deck color. Give it `role="img"` and an `aria-label` with the counts ("Mana curve: 1 drop 8, 2 drop 12, …").
-- Zebra striping isn't used. Separate rows with `--color-border`.
+Order: scatter plot, then summary table (side by side from 1024px; together they're the at-a-glance answer), then one deck result card per analyzed box, in box order. There's no separate full comparison table: per-deck detail (categories, curve, card lists) lives in the deck result cards. Every deck card uses the same section order, so the same thing sits in the same place across decks.
+
+### Summary table
+
+- A real `<table>` with `<caption>` "Deck comparison". One row per deck (`<th scope="row">` with marker and "Deck N"); columns Bracket, Power, Speed, Game Changers. It doubles as the chart's text alternative.
+- Numbers right-aligned, `tabular-nums`, scores with their scale ("7.2 / 10"). An error deck's row shows "Couldn't analyze" spanning the value columns, in `--color-danger` with ⚠.
+- No zebra striping. Separate rows with `--color-border`.
+
+### Deck result card
+
+Same card styling as the input card (deck-color `--border-width-thick` left border, marker, "Deck N"). Sections, in order, each after the header with an `<h3>`:
+
+1. **Header:** marker and "Deck N" as the card title (the deck's own name isn't shown), commander name(s) (partners joined with " + "), and color identity as letter tags (`W U B R G`, or `C` for colorless) in `--font-mono`, `--radius-sm`, `--color-border-strong` border, each with a visually hidden full name ("White"). Don't color the tags with mana colors: they'd compete with the deck palette.
+2. **Warnings** (if any, `<h3>` "Warnings"): each a notice with a `--border-width-thick` `--color-border-strong` left border, ⓘ icon (`aria-hidden`), and the message in `--color-text`. If a warning has `cards`, list them in a collapsed `<details>`. Warnings never hide results.
+3. **Bracket:** the section's `<h3>` is "Bracket {value}" (for example "Bracket 3") in `--text-lg` semibold, with the muted label "Estimated minimum" beneath it. If `notChecked` includes `combos`, add the muted line "Combos not checked, so this could be higher." That is the only not-checked note shown here; never show raw `notChecked` keys to users. Below it, the reasons as a list (message, then cards in `--text-sm`), or "No Bracket 3 or 4 triggers found." when there are none. No status color: a high bracket isn't an error.
+4. **Power** and **Speed:** see Score breakdown.
+5. **Game Changers:** the count, with names in a collapsed list (see Card lists).
+6. **Categories:** a two-column list (`<dl>` or table) in this fixed order: Tutors, Ramp, Fast mana, Interaction, Counterspells, Board wipes, Card draw, Extra turns, Mass land denial. Indent Counterspells and Board wipes by `--space-4` with the muted prefix "of which" since they're subsets of Interaction. Counts right-aligned. A count of 0 is plain text, not expandable.
+7. **Mana curve:** an inline SVG bar chart (buckets 0–7+), bars filled with the deck color through the `deck-N` class, scaled to the deck's largest bucket, with the count above each bar and the bucket below (`--color-text`). Under it: "Avg. mana value 2.84 · 36 lands" ("—" for no average). Give it `role="img"` and an `aria-label` with the counts ("Mana curve: 0 drop 2, 1 drop 8, …").
+
+**Error deck:** the card shows, in order:
+
+1. The header (marker and "Deck N" only).
+2. The error banner pattern with the `<h3>` "Couldn't analyze" (⚠ `aria-hidden`), listing every error message, each with its `cards` collapsed if present.
+3. Its warnings, if any, in the Warnings section as above. They often explain the error (an `UNKNOWN_CARDS` warning explains a `WRONG_DECK_SIZE` error), so they stay.
+
+Everything else (bracket, scores, Game Changers, categories, curve) is replaced by the banner. No placeholders.
+
+### Score breakdown
+
+Show each score as an `<h3>` heading line ("Power 5.4 / 10", always one decimal, semibold, `tabular-nums`) followed by a compact `<table>` with one row per term, in API order, named by that heading (`aria-labelledby`) and with `<th scope="col">` headers Term, Points, Count, Cards. Use a table, not a stack of labeled bars, so the numbers align.
+
+| Column | Content |
+|---|---|
+| Term | Label ("Game Changers", "Curve") as `<th scope="row">` |
+| Points | Bar plus "2.6 / 3.5". Bar: an `aria-hidden` inline SVG (two `<rect>`s, 6 units tall, `rx` matching `--radius-sm`), track class using `--color-border`, fill class using `--color-text-muted`, fill width = min(points / maxPoints, 1). The text carries the value. |
+| Count | Raw input versus cap, muted: "5 of 8". Above the cap, show the true count with a full bar: "11 of 8". Curve: "avg 2.84, full at 2.0" (or "—" if there's no average). |
+| Cards | A `<details>` whose summary is the card count, collapsed. Empty for Curve. |
+
+- **Not checked term** (`status: "not_checked"`): the Points cell shows an empty track with a dashed `--color-border-strong` stroke (CSS `stroke-dasharray` on a class) and the text "Not checked" (muted, no number), Count and Cards are "—". When the `combos` term is not checked, add the muted note "Combos not checked: up to 2 more points." under the Power heading. Never show a not-checked term as "0 / 2", which reads as a measured zero.
+- Under 480px, drop the Count column into a second muted line under the term label rather than scrolling.
+
+### Card lists
+
+- Any list of cards is collapsed by default in a `<details>` whose `<summary>` gives the count, pluralized correctly ("1 card", "12 cards"). Summary is at least `--size-target` high, including inside table cells (the row grows to fit; that's accepted). An empty list renders nothing.
+- Expanded: one card per line, `--text-sm`, sorted as the API returns them. Past 10 cards, use `columns: var(--size-list-column)` so the list flows into columns instead of growing tall.
+- Never truncate a list or show "and 4 more" without a way to see them.
 
 ### Scatter plot (speed vs power)
 
-- Render as inline SVG in a `<figure>` with a `<figcaption>` ("Speed vs power. Up and right is stronger."). Keep the plot area square, with a max of `32rem`, scaling down to the container width.
+- Render as inline SVG in a `<figure>` with a `<figcaption>` ("Speed vs power. Up and right is stronger."). Keep the plot area square, with a max of `--size-chart-max`, scaling down to the container width.
 - **Axes:** x = Speed, y = Power, both 0–10 with ticks every 2. Draw axis lines in `--color-border-strong` and gridlines in `--color-border`. Axis titles use `--text-sm` semibold, and ticks use `--text-sm` muted.
-- **Points:** use the deck's shape (circle, square, triangle, diamond) at about 14px, filled with the deck color, with a 2px `--color-surface` outline so overlapping points stay separate. A direct text label ("Deck 2") sits next to each point. If labels collide, offset them and draw a 1px leader line.
-- **Legend:** an HTML list below the chart (not inside the SVG), showing the shape and color swatch plus the deck name and "(speed 6.1, power 7.4)".
-- **Text alternative:** give the SVG `role="img"` and an `aria-label` summary. A "Show data table" `<details>` below the chart contains a `<table>` with the columns Deck, Speed, and Power. The stats table also contains these values.
+- **Points:** use the deck's shape (circle, square, triangle, diamond) at about 14 user units, filled with the deck color, with a 2-unit `--color-surface` stroke so a point drawn on top of another keeps its edge visible. Draw in deck order 1→4. **Points always sit at their exact values. Never nudge, jitter, or spread them apart**, even when they coincide.
+- **Labels:** a text label ("Deck 2", `--text-sm`, `--color-text`) sits right of each point, or left when the point is in the right 20% of the plot. Labels collide when their points are within 1.0 on x and 0.6 on y (plot units). Colliding labels stack vertically in deck order at fixed steps from the group's position, and each label that moved gets a 1px `--color-border-strong` leader line to its point.
+- **Overlap note:** points within 0.2 on both axes form an overlap group, since the later shape hides the earlier one. Each group gets a visible muted `--text-sm` line under the chart, for example "Deck 1 and Deck 3 overlap (speed 4.1, power 3.0)." The same sentence goes in the SVG's `aria-label`.
+- **Geometry constants** (viewBox size, margins, marker size, label steps, collision and overlap thresholds) are SVG user units and live as named constants in `chart.js`, not tokens: they aren't CSS values and the CSP forbids `style` attributes in the SVG. Colors and fonts still come only from CSS classes that use tokens. Keep the thresholds above in sync with this guide.
+- **Legend:** an HTML list below the chart (not inside the SVG), in deck order, showing the shape and color swatch plus "Deck N" and "(speed 6.1, power 7.4)".
+- **Error decks** have no point. They stay in the legend, in place, with an outlined (unfilled) shape and the muted text "Deck 3: not plotted (couldn't analyze)". If no deck has a point, the chart panel shows only "No decks to plot. Fix the errors in the decks below." (no SVG).
+- **Text alternative:** give the SVG `role="img"` and an `aria-label` summary ("Speed vs power chart. Deck 1: speed 6.1, power 7.4. Deck 2: …"), plus any overlap sentences and "Deck 3 is not plotted because it couldn't be analyzed." SVG children are `aria-hidden`. The summary table holds the same values, so no extra data table is needed.
 - Hover/focus tooltips are optional. If added, points must be focusable and the tooltip must also appear on focus.
 
-### Simulation job states
+### Simulation job states (future)
 
-Show these in a status panel under the "Simulate games" button. Wrap the changing text in `role="status"` (`aria-live="polite"`). Don't announce every percent; announce state changes plus every 25%.
+Not part of the page until simulation exists. Show these in a status panel under the "Simulate games" button. Wrap the changing text in `role="status"` (`aria-live="polite"`). Don't announce every percent; announce state changes plus every 25%.
 
 | State | Display |
 |---|---|
 | Idle | Button enabled. Muted helper text: "Runs many games. This can take a few minutes." |
-| Running | Button shows "Simulating…" (`aria-disabled`). Native `<progress>` with a visible label "Simulating games: 412 / 1000" (if the total isn't known, show an indeterminate `<progress>` and "Starting…"). Secondary "Cancel" button, if the API supports it. Earlier results stay visible but muted, with the label "Previous run". |
+| Running | Button shows "Simulating…" (`aria-disabled`). Native `<progress>` with a visible label "Simulating games: 412 / 1000" (if the total isn't known, show an indeterminate `<progress>` and "Starting…"). Secondary "Cancel" button, if the API supports it. Earlier results stay visible as stale results (see Loading below), labeled "Previous results". |
 | Done | ✓ icon and `--color-success` text: "Simulation complete". Results table with the columns Deck, Win rate (%), and Avg. win turn, sorted by deck number rather than by win rate so the columns match the other views. The button label becomes "Run again". |
-| Error | An error banner with `--color-danger-bg`, a 4px `--color-danger` left border, a ⚠ icon, a plain-language message, and a "Try again" button. Keep the last good results if there are any. |
+| Error | An error banner with `--color-danger-bg`, a `--border-width-thick` `--color-danger` left border, a ⚠ icon, a plain-language message, and a "Try again" button. Keep the last good results if there are any. |
 
 ### Empty, loading, error (page level)
 
-- **Empty:** shown when there are no decks yet. Use one muted sentence plus the input card for Deck 1, already open: "Add 1–4 decklists to compare their power level." No illustrations.
-- **Loading (deck fetch/analysis):** a skeleton in the stats table (`--color-border` blocks the size of the real content, no shimmer) plus "Loading Deck 2…" in a `role="status"` region. A single deck's loading state appears only on that deck's card and column, and doesn't block the others.
-- **Error:** the same banner pattern as the job error, scoped to where the failure happened: a deck fetch failure appears on that deck card ("Couldn't load this deck. Check that it's public.") with a Retry button. Never use a blank screen or a raw error string.
+- **Empty:** one muted sentence under the page title, above the four input cards: "Add 1–4 decklists to compare their power level." It stays as standing instructions; the Results section is hidden until the first submit. No illustrations.
+- **Loading (deck fetch/analysis):** "Analyzing decks…" in a `role="status"` region, and the "Analyze" button busy-state rules above.
+  - **First run** (no results yet): a skeleton in the result area (`--color-border` blocks roughly the size of the real content, no shimmer).
+  - **Re-run:** no skeleton. The previous results stay visible as stale results: a muted "Previous results" label directly under the Results `<h2>`, and `aria-busy="true"` on the results region. "Muted" means the label only: don't lower the opacity or color of the results, which would drop text below 4.5:1.
+  - **Success:** results are replaced, the label and `aria-busy` are removed, the status reads "Analysis complete.", and focus moves to the Results `<h2>`.
+- **Error:** the error banner pattern (`--color-danger-bg`, `--border-width-thick` `--color-danger` left border, ⚠ icon, plain-language message in `--color-text`, secondary "Try again"), scoped to where the failure happened. A failed request shows it at page level above the results, with `tabindex="-1"` and focus moved to it; earlier results stay, and the "Previous results" label and `aria-busy` are removed. A deck fetch failure (with URL import) appears on that deck card ("Couldn't load this deck. Check that it's public.") with a Retry button. Never use a blank screen or a raw error string.
 
 ## Accessibility checklist
 
@@ -155,7 +213,7 @@ Show these in a status panel under the "Simulate games" button. Wrap the changin
 - Labels: every input has a visible `<label>`. Icon-only buttons have an `aria-label`. One `<h1>`, and sections use `<h2>`.
 - Use the native elements (`<button>`, `<table>`, `<details>`, `<progress>`, `<fieldset>`) before ARIA.
 - Deck identity uses color plus shape plus text, and status uses color plus icon plus text.
-- Hit targets are at least 44×44px. Respect `prefers-reduced-motion`. The page zooms to 200% without horizontal scrolling.
+- Hit targets are at least `--size-target` (44×44px). Respect `prefers-reduced-motion`. The page zooms to 200% without horizontal scrolling.
 
 ## Do / don't
 
@@ -163,4 +221,4 @@ Show these in a status panel under the "Simulate games" button. Wrap the changin
 - **Do** label chart points "Deck 3" next to the triangle. **Don't** rely on "the green one".
 - **Do** let users expand a score to see "Tutors: Demonic Tutor, Vampiric Tutor". **Don't** show a bare "Tutors: 2".
 - **Do** use `--color-deck-N` for deck markers. **Don't** use deck colors for buttons, errors, or backgrounds.
-- **Do** keep stale results visible and marked during a re-run. **Don't** clear the screen while a job runs.
+- **Do** keep stale results visible and labeled "Previous results" during a re-run. **Don't** clear the screen while a job runs, or fade results with opacity.
