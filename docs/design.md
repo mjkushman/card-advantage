@@ -69,7 +69,7 @@ Deck colors are for identity markers only: points, legend swatches, mana-curve b
 
 Use `font-variant-numeric: tabular-nums` on all stats so the columns line up. Use rem units so text respects the user's font size. Don't set text smaller than `--text-sm`.
 
-- **Headline style:** the Bracket, Power, and Speed headings in a deck result card share one style: `--text-lg` / `--leading-lg`, `--weight-semibold`, `tabular-nums`.
+- **Headline style (`.headline`):** the Bracket, Power, and Speed `<h4>`s in a deck result card share the `.headline` class: `--text-lg` / `--leading-lg`, `--weight-semibold`, `tabular-nums`.
 - **Inline `code`:** `--font-mono` at the inherited size (`font-size: inherit`, never below `--text-sm`). No background or border.
 - **Long user text** (card names, commander names, error and warning messages) wraps with `overflow-wrap: anywhere` inside cards, so a long unbroken string never widens the card or the page.
 
@@ -93,7 +93,7 @@ Use a 4px base. Only these steps are allowed.
 | `--size-chart-max` | `32rem` | Scatter plot max width |
 | `--size-list-column` | `12rem` | Column width for card lists past 10 cards |
 | `--size-target` | `44px` | Min height (and width) of buttons and `<summary>` targets |
-| `--border-width` | `1px` | Dividers, input and tag borders, leader lines |
+| `--border-width` | `1px` | Card and panel borders, dividers, input and tag borders, leader lines |
 | `--border-width-thick` | `4px` | Deck-card left border, notice and banner left border |
 | `--opacity-disabled` | `0.5` | Natively disabled buttons only |
 | `--radius-sm` | `4px` | Inputs, buttons, tags |
