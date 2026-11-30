@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateBracket } from '../src/analysis/bracket.js';
-import type { categories } from '../src/analysis/categories.js';
-import { scoreDeck, type Combos } from '../src/analysis/scoring.js';
-
-type Categories = ReturnType<typeof categories>;
-const cat = (count: number) => ({ count, cards: count ? ['X'] : [] });
-const cats = (counts: Partial<Record<keyof Categories, number>> = {}) =>
-  Object.fromEntries(
-    ['tutors', 'ramp', 'fastMana', 'interaction', 'counterspells', 'boardWipes', 'cardDraw', 'extraTurns', 'massLandDenial'].map((k) => [k, cat(counts[k as keyof Categories] ?? 0)]),
-  ) as Categories;
-const score = (averageCmc: number | null, gc: number, counts: Parameters<typeof cats>[0], combos: Combos = { status: 'not_checked' }) =>
-  scoreDeck({ averageCmc, gameChangers: cat(gc), categories: cats(counts), combos });
+import { bracket, score } from './helpers.js';
 
 describe('scoreDeck', () => {
   it('scores the precon anchor at SPEED 3.4 and POWER 1.9', () => {
@@ -27,7 +16,7 @@ describe('scoreDeck', () => {
     expect(speed.score).toBe(10);
     expect(power.score).toBe(8);
     expect(power.terms.at(-1)).toEqual({ key: 'combos', points: 0, maxPoints: 2, input: null, cap: 3, cards: [], status: 'not_checked' });
-    expect(power.terms[0]).toEqual({ key: 'gameChangers', points: 3.5, maxPoints: 3.5, input: 12, cap: 8, cards: ['X'], status: 'ok' });
+    expect(power.terms[0]).toEqual({ key: 'gameChangers', points: 3.5, maxPoints: 3.5, input: 12, cap: 8, cards: ['GC'], status: 'ok' });
     expect(speed.terms[0]).toEqual({ key: 'curve', points: 4, maxPoints: 4, input: 1.5, cap: 2, cards: [], status: 'ok' });
     expect(score(2, 12, counts, { status: 'ok', twoCardCombos: 3, cards: ['A', 'B'] }).power).toMatchObject({
       score: 10,
@@ -47,8 +36,6 @@ describe('scoreDeck', () => {
 });
 
 describe('estimateBracket', () => {
-  const bracket = (gc: number, counts: Parameters<typeof cats>[0] = {}) => estimateBracket({ gameChangers: cat(gc), categories: cats(counts) });
-
   it.each([
     [0, {}, 2, []],
     [3, {}, 3, ['GAME_CHANGERS']],
@@ -63,10 +50,5 @@ describe('estimateBracket', () => {
     expect(result.value).toBe(value);
     expect(result.reasons.map((r) => r.code)).toEqual(codes);
     expect(result.notChecked).toEqual(['combos']);
-  });
-
-  it('states the count and rule and lists the cards', () => {
-    expect(bracket(5).reasons).toEqual([{ code: 'GAME_CHANGERS', floor: 4, message: '5 Game Changers: more than 3 means Bracket 4.', cards: ['X'] }]);
-    expect(bracket(1).reasons[0].message).toBe('1 Game Changer: 1 to 3 means at least Bracket 3.');
   });
 });

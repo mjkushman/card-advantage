@@ -1,18 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { estimateBracket } from '../src/analysis/bracket.js';
-import type { categories } from '../src/analysis/categories.js';
-import { scoreDeck, type Combos } from '../src/analysis/scoring.js';
 import { buildApp } from '../src/app.js';
 import type { CardStore } from '../src/cards/scryfallBulk.js';
-import { deckText, fixtureIndex, fixtureTags } from './helpers.js';
+import { bracket, deckText, fixtureIndex, fixtureTags, score } from './helpers.js';
 
-type Categories = ReturnType<typeof categories>;
-const KEYS = ['tutors', 'ramp', 'fastMana', 'interaction', 'counterspells', 'boardWipes', 'cardDraw', 'extraTurns', 'massLandDenial'] as const;
-const cat = (count: number, name = 'X') => ({ count, cards: count ? [name] : [] });
-const cats = (counts: Partial<Record<keyof Categories, number>> = {}) =>
-  Object.fromEntries(KEYS.map((k) => [k, cat(counts[k] ?? 0, k)])) as Categories;
-const score = (averageCmc: number | null, gc: number, counts: Parameters<typeof cats>[0], combos: Combos = { status: 'not_checked' }) =>
-  scoreDeck({ averageCmc, gameChangers: cat(gc, 'GC'), categories: cats(counts), combos });
 const points = (terms: { key: string; points: number }[], key: string) => terms.find((t) => t.key === key)!.points;
 
 describe('scoreDeck term boundaries', () => {
@@ -56,7 +46,7 @@ describe('scoreDeck term boundaries', () => {
   it('scores zero for an all-land deck with no categories', () => {
     const { power, speed } = score(null, 0, {});
     expect([power.score, speed.score]).toEqual([0, 0]);
-    expect(estimateBracket({ gameChangers: cat(0), categories: cats() })).toEqual({ value: 2, reasons: [], notChecked: ['combos'] });
+    expect(bracket(0)).toEqual({ value: 2, reasons: [], notChecked: ['combos'] });
   });
 
   it.each([
@@ -66,10 +56,6 @@ describe('scoreDeck term boundaries', () => {
   ])('scores %i checked two-card combos as %s points with the true count as input', (n, expected) => {
     const { power } = score(null, 0, {}, { status: 'ok', twoCardCombos: n, cards: n ? ['A', 'B'] : [] });
     expect(power.terms[4]).toMatchObject({ key: 'combos', points: expected, input: n, cap: 3, status: 'ok' });
-  });
-
-  it('never lets POWER exceed 8.0 while combos are not checked', () => {
-    expect(score(0, 99, { tutors: 99, interaction: 99, cardDraw: 99 }).power.score).toBe(8);
   });
 
   it('rounds an exact 1.05 POWER half up to 1.1 like other halves (14 interaction)', () => {
@@ -88,16 +74,8 @@ describe('scoreDeck term boundaries', () => {
 });
 
 describe('estimateBracket reasons', () => {
-  const bracket = (gc: number, counts: Parameters<typeof cats>[0] = {}) => estimateBracket({ gameChangers: cat(gc, 'GC'), categories: cats(counts) });
-
   it('sorts reasons with the same floor by code', () => {
     expect(bracket(2, { extraTurns: 3 }).reasons.map((r) => [r.code, r.floor])).toEqual([['EXTRA_TURNS', 3], ['GAME_CHANGERS', 3]]);
-  });
-
-  it('lists a lower floor after a higher one and still takes the highest', () => {
-    const result = bracket(0, { extraTurns: 2, massLandDenial: 1 });
-    expect(result.value).toBe(4);
-    expect(result.reasons.map((r) => [r.code, r.floor])).toEqual([['MASS_LAND_DENIAL', 4], ['EXTRA_TURNS', 3]]);
   });
 
   it('states the count and the rule in every message and takes cards from the matching category', () => {
@@ -107,6 +85,8 @@ describe('estimateBracket reasons', () => {
       { code: 'GAME_CHANGERS', floor: 3, message: '3 Game Changers: 1 to 3 means at least Bracket 3.', cards: ['GC'] },
     ]);
     expect(bracket(0, { massLandDenial: 1 }).reasons[0].message).toBe('1 mass land denial card: any means Bracket 4.');
+    expect(bracket(5).reasons[0].message).toBe('5 Game Changers: more than 3 means Bracket 4.');
+    expect(bracket(1).reasons[0].message).toBe('1 Game Changer: 1 to 3 means at least Bracket 3.');
   });
 
   it('never produces a combo reason', () => {
