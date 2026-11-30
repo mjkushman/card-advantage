@@ -94,19 +94,19 @@ All counts are quantity-weighted, include the commander(s), and exclude cards th
 | Category | Rule |
 |---|---|
 | Game Changers | Scryfall `game_changer === true` |
-| Tutors | Has at least one tag in descendants(`tutor`) \ (descendants(`tutor-land`) ∪ descendants(`tutor-to`)). The exclusion removes *tags* from the set, not cards: almost every real tutor also carries a `tutor-to-*` tag, so excluding cards would drop them all. Demonic and Vampiric Tutor count; Cultivate and Fabled Passage don't. |
-| Ramp | Nonland, and either Scryfall `produced_mana` is non-empty or the card has a tag in descendants(`ramp`) |
+| Tutors | Has at least one tag in descendants(`tutor`) \ (descendants of `tutor-land`, `tutor-to`, `tutors-by-name`, `tutor-from-opponent`). The exclusion removes *tags* from the set, not cards: almost every real tutor also carries a `tutor-to-*` tag, so excluding cards would drop them all. Demonic and Vampiric Tutor count; Cultivate and Fabled Passage don't. |
+| Ramp | Nonland, and either the card has a tag in descendants(`ramp`), or Scryfall `produced_mana` is non-empty and no face is a Land (top-level `produced_mana` comes from a land face, so cards with a land face only count via tags) |
 | Fast mana | Name is in the curated list `app/src/analysis/data/fast-mana.json`. v1 list: Sol Ring, Mana Crypt, Mana Vault, Grim Monolith, Chrome Mox, Mox Diamond, Mox Opal, Mox Amber, Jeweled Lotus, Lotus Petal, Lion's Eye Diamond, Dark Ritual, Cabal Ritual, Rite of Flame, Simian Spirit Guide, Elvish Spirit Guide, Ancient Tomb, Gemstone Caverns. |
 | Interaction | Has a tag in descendants(`removal`) ∪ descendants(`counterspell`) |
 | Counterspells | Has a tag in descendants(`counterspell`). Reported only: a subset of interaction, not scored separately |
 | Board wipes | Has a tag in descendants(`sweeper`), a subset of interaction |
-| Card draw | Has a tag in descendants(`draw`) ∪ descendants(`life-for-cards`) ∪ descendants(`impulsive-draw`), so Necropotence and Ad Nauseam count |
+| Card draw | Has a tag in descendants(`draw`) ∪ descendants(`life-for-cards`) ∪ descendants(`impulsive-draw`) ∪ descendants(`fact-or-fiction`), plus the tag `impulse` itself without its descendants, so Necropotence and Ad Nauseam count and Collected Company doesn't |
 | Extra turns | Has the tag `extra-turn` |
-| Mass land denial | Has the tag `mass-land-denial` |
+| Mass land denial | Name is in the curated list `app/src/analysis/data/mass-land-denial.json` (53 names, grounded in WotC's definition), not the `mass-land-denial` tag, which includes planeswalker ultimates |
 | 2-card combos (slice 4) | A Spellbook `included` combo with ≤2 `uses` whose `produces` includes "Win the game" or a feature starting with "Infinite" |
 | Mana curve | Histogram of nonland mana values in buckets 0,1,2,3,4,5,6,7+, plus `averageCmc` (nonland, 2 dp) and `landCount` |
 
-"descendants(x)" means x plus every tag reachable through `child_ids` in `oracle_tags` (the hierarchy is a DAG, so traversal is cycle-safe). The root slugs live in a single config file so tuning happens in one place. Spec 003 is the detailed source for these rules.
+"descendants(x)" means x plus every tag reachable through `child_ids` in `oracle_tags` (the hierarchy is a DAG, so traversal is cycle-safe). The root slugs live in a single config file so tuning happens in one place. After every rule runs, `app/src/analysis/data/category-overrides.json` removes named cards from specific categories where the tags are wrong (for example Path to Exile from Ramp). Spec 003 is the detailed source for these rules.
 
 **SPEED (0–10, one decimal).** How fast the deck develops and acts.
 ```
