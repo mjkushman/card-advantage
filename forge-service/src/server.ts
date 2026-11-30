@@ -16,7 +16,7 @@ function sendJson(res: ServerResponse, status: number, body: object, headers: Re
   res.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(body));
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer | null> {
+function readBody(req: IncomingMessage, signal: AbortSignal): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -30,6 +30,7 @@ function readBody(req: IncomingMessage): Promise<Buffer | null> {
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
     req.on('close', () => reject(new Error('client closed before sending the body')));
+    signal.addEventListener('abort', () => reject(new Error('shutting down while reading the body')), { once: true });
   });
 }
 
@@ -59,8 +60,12 @@ export function createMatchServer(config: Config, options: ServerOptions = {}) {
   async function handleMatch(req: IncomingMessage, res: ServerResponse, signal: AbortSignal) {
     const mediaType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
     if (mediaType !== 'application/json') return sendJson(res, 415, { error: 'UNSUPPORTED_MEDIA_TYPE' });
-    const raw = await readBody(req);
-    if (raw === null) return sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' });
+    const raw = await readBody(req, signal);
+    if (raw === null) {
+      // Node destroys a Connection: close socket once its FIN is out; with unread input that RSTs away the 413, so linger briefly instead.
+      res.once('finish', () => (req.socket.off('finish', req.socket.destroy), setTimeout(() => req.socket.destroy(), 1000).unref()));
+      return sendJson(res, 413, { error: 'PAYLOAD_TOO_LARGE' }, { Connection: 'close' });
+    }
     let body: unknown;
     try {
       body = JSON.parse(raw.toString('utf8'));
@@ -92,7 +97,7 @@ export function createMatchServer(config: Config, options: ServerOptions = {}) {
     res.end();
   }
 
-  const server = createServer(options, (req, res) => {
+  const server = createServer({ requestTimeout: 30_000, ...options }, (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const method = ROUTES[path];
     if (!method) return sendJson(res, 404, { error: 'NOT_FOUND' });
@@ -134,5 +139,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const { server, shutdown } = createMatchServer(config);
   server.listen(config.port, config.host, () => console.log(`forge-service: listening on ${config.host}:${config.port}`));
-  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => void shutdown().then(() => process.exit(0)));
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => void shutdown().then(() => process.exit(0)));
 }

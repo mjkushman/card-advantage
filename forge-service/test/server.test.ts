@@ -67,6 +67,19 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...ENV, FORGE_JAR: '/nope/forge.jar' })).toThrow(/FORGE_JAR.*\/nope\/forge\.jar/);
   });
 
+  it('fails when FORGE_JAR is a directory', () => {
+    expect(() => loadConfig({ ...ENV, FORGE_JAR: CWD })).toThrow(/FORGE_JAR is not a file/);
+  });
+
+  it.each(['', 'abc', '0', '65536', '80.5', '-1'])('fails naming PORT for %j', (PORT) => {
+    expect(() => loadConfig({ ...ENV, PORT })).toThrow(/PORT must be an integer from 1 to 65535/);
+  });
+
+  it('accepts PORT 1 and 65535', () => {
+    expect(loadConfig({ ...ENV, PORT: '1' }).port).toBe(1);
+    expect(loadConfig({ ...ENV, PORT: '65535' }).port).toBe(65535);
+  });
+
   it('builds the java command from the environment', () => {
     expect(loadConfig(ENV)).toEqual({
       port: 8080,
