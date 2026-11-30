@@ -1,6 +1,7 @@
 import Fastify, { type FastifyError } from 'fastify';
 import { analyzeRoutes } from './api/analyze.js';
 import { healthRoutes } from './api/health.js';
+import { webRoutes } from './api/web.js';
 import type { CardStore } from './cards/scryfallBulk.js';
 
 export function buildApp(store: CardStore, logger = false) {
@@ -14,5 +15,6 @@ export function buildApp(store: CardStore, logger = false) {
   });
   healthRoutes(app, store);
   analyzeRoutes(app, store);
+  webRoutes(app);
   return app;
 }
