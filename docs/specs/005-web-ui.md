@@ -23,7 +23,7 @@ Give the user a first testable product: one page where they paste 1–4 Commande
 5. **Power is shown "/ 10"** with the note "Combos not checked: up to 2 more points." No rescaling.
 6. **Color identity** is shown as letter tags (W U B R G, or C) with visually hidden full names.
 7. **No "Simulate games" placeholder** until slice 9.
-8. **Frontend is plain JS with JSDoc**, type-checked by `tsc` with no build step (fallback in Touch points). Warnings use the design guide's neutral notice (ⓘ, `--color-border-strong` border), with no new token.
+8. **Frontend is plain JS with JSDoc**, type-checked by `tsc` with no build step (fallback in Touch points). Warnings use the design guide's neutral notice (ⓘ, `--color-border-strong` left border, `--space-3` left padding, no background or radius), with no new token.
 
 **Technical decisions:**
 
@@ -46,13 +46,13 @@ Give the user a first testable product: one page where they paste 1–4 Commande
    - HTML responses also set `Content-Security-Policy: default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'` and `Referrer-Policy: no-referrer`. So the page has **no inline `<script>`, no `<style>`, and no `style="…"` attributes**, including in SVG.
    - HEAD works through Fastify's default HEAD routes. Unknown paths keep Fastify's default 404. `/api/*` is unchanged.
 2. `app/public/index.html` contains:
-   - `lang="en"`, a viewport meta tag, the title "Card Advantage", `tokens.css` then `app.css`, and `<script type="module" src="/main.js">`.
+   - `lang="en"`, a viewport meta tag, `<meta name="color-scheme" content="light dark">`, the title "Card Advantage", `tokens.css` then `app.css`, and `<script type="module" src="/main.js">`.
    - One `<h1>` "Card Advantage" and the muted empty-state sentence "Add 1–4 decklists to compare their power level."
-   - A `<form novalidate>` under `<h2>Decks</h2>` with four deck input cards, "Deck 1" to "Deck 4", in a 2-column grid from 768px. Each card has a 4px deck-color left border; a header with the marker (● ■ ▲ ◆ in the deck color, `aria-hidden="true"`) and "Deck N"; a `<textarea>` in `--font-mono`, 8 rows, vertically resizable, no `name` attribute, with a visible `<label>` "Deck N decklist" and the helper "One card per line, e.g. `1 Sol Ring`" linked by `aria-describedby`.
+   - A `<form novalidate>` under `<h2>Decks</h2>` with four deck input cards, "Deck 1" to "Deck 4", in a 2-column grid from 768px. Each card has a 1px `--color-border` border with the left side overridden by a 4px deck-color border; a header with the marker (● ■ ▲ ◆ in the deck color, `aria-hidden="true"`) and "Deck N"; a `<textarea>` in `--font-mono`, 8 rows, vertically resizable, no `name` attribute, with a visible `<label>` "Deck N decklist" and the helper "One card per line, e.g. `1 Sol Ring`" linked by `aria-describedby`.
    - One primary "Analyze" button and a form-level error slot.
    - A `role="status"` region, a results region (`<h2 tabindex="-1">Results</h2>`, hidden until the first submit), and a footer.
    - Footer text: "Card data from Scryfall. Card Advantage is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC."
-3. `app/public/tokens.css` defines every token in `docs/design.md` (light values, dark under `prefers-color-scheme: dark`, `[data-theme="light|dark"]` overrides, `--color-accent-hover`, reduced-motion durations). `app.css` uses only `var(--token)`, is mobile first, and includes a `.visually-hidden` utility.
+3. `app/public/tokens.css` defines every token in `docs/design.md`. `:root` sets `color-scheme: light dark`, and each themed token is a single `light-dark(<light>, <dark>)` value (dark `--shadow-1` color is `transparent`). There are no separate dark blocks and no `prefers-color-scheme` queries. `[data-theme="light"]` and `[data-theme="dark"]` on `<html>` set only `color-scheme: light` / `color-scheme: dark`. It also includes `--color-accent-hover` and the reduced-motion durations. `app.css` uses only `var(--token)`, is mobile first, and includes a `.visually-hidden` utility (its `1px` width/height is an allowed literal).
 4. `app/Dockerfile`'s final stage copies `public/` to `/app/public`.
 4a. **5a.1 on its own:** the page loads with the four boxes, styles, and footer, and no console or CSP errors. `main.js` exists (so the module script doesn't 404) but wires nothing; pressing Analyze does the browser's default form submit back to `/`, which only reloads the page (textareas have no `name`, so nothing goes in the URL). 5a.2 replaces this with B5–B10.
 
@@ -73,12 +73,12 @@ Give the user a first testable product: one page where they paste 1–4 Commande
    - Re-run: no skeleton. Previous results stay visible under a muted "Previous results" label directly below the Results `<h2>`, and the results region gets `aria-busy="true"`. The results themselves are not faded (no opacity or color change).
    - The request times out after 30 s (`AbortSignal.timeout`).
 9. **Success (200).** Results are replaced, the "Previous results" label and `aria-busy` are removed, the status reads "Analysis complete.", and focus moves to the Results `<h2>`.
-10. **Failures.** Previous results are kept (the skeleton, the "Previous results" label, and `aria-busy` are removed) and the status is cleared. A page-level error banner (⚠, `--color-danger-bg`, 4px `--color-danger` left border, `tabindex="-1"`) appears above the results with a message and a secondary "Try again" button that resubmits. Focus moves to the banner. Messages come from the pure `failureMessage({status?, body?, error?})`:
+10. **Failures.** Previous results are kept (the skeleton, the "Previous results" label, and `aria-busy` are removed) and the status is cleared. A page-level error banner (⚠, `--color-danger-bg`, 4px `--color-danger` left border, `tabindex="-1"`) appears inside the Results section, directly under the Results `<h2>` and before the results body (skeleton or previous results), with a message and a secondary "Try again" button that resubmits. Focus moves to the banner. Messages come from the pure `failureMessage({status?, body?, error?})`:
 
     | Case | Message |
     |---|---|
     | 503 `CARD_DATA_UNAVAILABLE` | "Card data is still loading. Try again in a few seconds." |
-    | 413 | "These decklists are too large to send. Each list can be up to 20,000 characters." |
+    | 413 | "That's too much text. Each list can be up to 20,000 characters, and all lists together must stay under about 128 KB." |
     | 400 | "The app couldn't read this request. Reload the page and try again." |
     | other 4xx/5xx, non-JSON body, 200 without `decks`, or `decks.length !== slots.length` | "Something went wrong on the server. Try again." |
     | network error | "Couldn't reach Card Advantage. Check that the app is running, then try again." |
@@ -87,14 +87,14 @@ Give the user a first testable product: one page where they paste 1–4 Commande
     Raw server strings and status codes are never shown.
 
 ### C. Deck result cards, summary level (5a.2)
-11. Results show one deck result card per submitted deck, in slot order, one column below 768px and two from 768px. Cards use the input card styling (surface, `--radius-md`, `--shadow-1`, 4px deck-color left border). Each section after the header has an `<h3>`.
-12. **Header** (every deck): marker plus "Deck N" as the card title. For `ok` decks also the commander name(s) from `deck.commanders`, joined with " + ", and the color identity as letter tags in WUBRG order (`C` when empty), each tag `--font-mono`, `--radius-sm`, `--color-border-strong` border, no mana colors, with a `.visually-hidden` full name ("White", "Colorless").
-13. **Error deck** (`status:"error"`): the header (marker and "Deck N" only), then the error banner pattern with the `<h3>` "Couldn't analyze" (⚠ `aria-hidden`), each `errors[].message`, and a card list (C16) for any error with `cards`, then the deck's warnings, if any, as in C14. Bracket, scores, and placeholders are not shown.
-14. **Warnings** (any deck with warnings, including error decks, where they come after the banner): a "Warnings" `<h3>` section, each warning a notice with a 4px `--color-border-strong` left border, ⓘ (`aria-hidden`), and the message, plus a card list for `cards`. Neutral text color, no danger color. Warnings never hide results.
+11. Results show one deck result card per submitted deck, in slot order, one column below 768px and two from 768px. Each card is an `<article>` with `aria-labelledby` pointing at its title, the `<h3>` "Deck N". Every section heading inside the card is an `<h4>`. Cards use the input card styling (surface, `--radius-md`, `--shadow-1`, 1px `--color-border` border, 4px deck-color left border). Long user text (commander and card names, error and warning messages) wraps with `overflow-wrap: anywhere`, so it never widens the card or the page.
+12. **Header** (every deck): marker plus "Deck N" as the card's `<h3>` title (the target of the article's `aria-labelledby`). For `ok` decks also the commander name(s) from `deck.commanders`, joined with " + ", and the color identity as letter tags in WUBRG order (`C` when empty), each tag `--font-mono`, `--radius-sm`, `--color-border-strong` border, no mana colors, with a `.visually-hidden` full name ("White", "Colorless").
+13. **Error deck** (`status:"error"`): the header (marker and "Deck N" only), then the error banner pattern with the `<h4>` "Couldn't analyze" (one ⚠, `aria-hidden`, in the heading only). The banner lists each `errors[].message` as a plain list item with no icon per item, plus a card list (C16) for any error with `cards`. Then come the deck's warnings, if any, as in C14. Bracket, scores, and placeholders are not shown.
+14. **Warnings** (any deck with warnings, including error decks, where they come after the banner): a "Warnings" `<h4>` section. Each warning is a notice: 4px `--color-border-strong` left border, `--space-3` left padding, no background, no radius, ⓘ (`aria-hidden`), and the message, plus a card list for `cards`. Neutral text color, no danger color. Warnings never hide results.
 15. **Headline sections** (`ok`), in this order:
-    - **Bracket:** the section's `<h3>` is "Bracket {value}" in `--text-lg` semibold, with the muted label "Estimated minimum" beneath it. If `notChecked` includes `"combos"`, add the muted line "Combos not checked, so this could be higher." That is the only not-checked note; raw `notChecked` keys are never shown. No status color.
-    - **Power:** the `<h3>` heading line "Power 4.1 / 10" (semibold, `tabular-nums`, always one decimal). If the `combos` term is `not_checked`, the muted note "Combos not checked: up to 2 more points."
-    - **Speed:** the `<h3>` heading line "Speed 3.2 / 10".
+    - **Bracket:** the section's `<h4>` is "Bracket {value}" in the headline style (`--text-lg`, semibold, `tabular-nums`), with the muted label "Estimated minimum" beneath it. If `notChecked` includes `"combos"`, add the muted line "Combos not checked, so this could be higher." That is the only not-checked note; raw `notChecked` keys are never shown. No status color.
+    - **Power:** the `<h4>` heading line "Power 4.1 / 10" in the headline style (always one decimal), with a unique id such as `deck-{slot}-power`. If the `combos` term is `not_checked`, add the muted note "Combos not checked: up to 2 more points."
+    - **Speed:** the `<h4>` heading line "Speed 3.2 / 10" in the headline style, with id `deck-{slot}-speed`.
 16. **Card lists** (shared helper `cardList(cards)`, used from 5a.2 on): a `<details>` collapsed by default whose `<summary>` is "N card(s)" (44px target). Expanded: one card per line, `--text-sm`, API order; past 10 cards the list uses `columns: var(--size-list-column)`. Never truncated. An empty list renders nothing.
 
 ### D. Scatter plot and summary table (5b)
@@ -119,7 +119,7 @@ Layout: chart panel then summary table, side by side from 1024px, above the deck
 Adds sections to `ok` deck result cards, keeping this order: header, warnings, bracket, Power, Speed, Game Changers, categories, mana curve.
 
 24. **Bracket reasons:** under the 5a.2 bracket lines, a list of `reasons[]`, each the `message` then a card list (`--text-sm`). With no reasons: "No Bracket 3 or 4 triggers found."
-25. **Score breakdown** under each of the Power and Speed headings: a compact `<table>` with one row per `terms[]` entry in API order, named by its Power or Speed `<h3>` (`aria-labelledby`), with `<th scope="col">` headers Term, Points, Count, Cards.
+25. **Score breakdown** under each of the Power and Speed headings: a compact `<table>` with one row per `terms[]` entry in API order, named by its Power or Speed `<h4>` (`aria-labelledby` pointing at that heading's id from C15), with `<th scope="col">` headers Term, Points, Count, Cards.
     - **Term** (`<th scope="row">`): `gameChangers` "Game Changers", `tutors` "Tutors", `interaction` "Interaction", `cardDraw` "Card draw", `combos` "2-card combos", `curve` "Curve", `fastMana` "Fast mana", `ramp` "Ramp". Unknown keys show the key.
     - **Points:** an `aria-hidden` SVG bar (6px tall, `--radius-sm`, track `--color-border`, fill `--color-text-muted`, width `min(points / maxPoints, 1)`) plus the text "2.6 / 3.5" (both one decimal).
     - **Count** (muted): "5 of 8" from `input` and `cap`; above the cap the true count ("11 of 8") with a full bar. Curve: "avg 2.84, full at 2.0", or "—" when `input` is null.
@@ -150,7 +150,7 @@ Adds sections to `ok` deck result cards, keeping this order: header, warnings, b
 - **New (5a.1):** `app/src/api/web.ts`; `app/public/index.html`, `tokens.css`, `app.css` (base, layout, deck input cards, button, footer, `.visually-hidden`), `main.js` (empty module); `app/tsconfig.web.json`.
 - **Changed (5a.1):** `app/src/app.ts` registers `webRoutes`; `app/Dockerfile` copies `public`; `app/package.json` `typecheck` also runs `tsc -p tsconfig.web.json`; `app/tsconfig.test.json` gets `allowJs` (not `checkJs`) so TS tests can import `public/*.js`.
 - **`app/tsconfig.web.json`:** `extends: "./tsconfig.json"` and keeps its `module`/`moduleResolution: NodeNext`, `resolveJsonModule`, and `types: ["node"]`, because the JSDoc `import('../src/analyzeDecks.js')` types pull `src/` (including JSON imports and Node-typed modules) into the program. It adds `rootDir: "."`, `lib: ["ES2023", "DOM"]`, `allowJs`, `checkJs`, `noEmit`, and includes `public/`. A failure caused by these settings is a config bug, not a reason for the fallback below.
-- **New (5a.2):** `html.js` (`html` tag, `escapeHtml`), `format.js` (score text, color identity tags, `failureMessage`, request builder), `state.js` (`nextState`), `render.js` (deck result cards, card list, skeleton); `main.js` gets the DOM wiring; `app.css` gets result-card, banner, notice, card-list, tag, and skeleton styles.
+- **New (5a.2):** `html.js` (`html` tag, `escapeHtml`), `format.js` (score text, color identity tags, `failureMessage`, request builder), `state.js` (`nextState`), `render.js` (deck result cards, card list, skeleton); `main.js` gets the DOM wiring; `app.css` gets result-card, banner, notice, card-list, tag, and skeleton styles (including `overflow-wrap: anywhere` on card text and inline `code` in `--font-mono` at the inherited size).
 - **New (5b):** `chart.js` (`renderChart`, `layoutLabels`, overlap groups, legend); summary table in `render.js`. **5c** extends `render.js` and `format.js` (term labels and count text). Other file splits are fine as long as only `main.js` touches the DOM.
 - **Types:** JSDoc types derive from the server, e.g. `ReturnType<typeof import('../src/analyzeDecks.js').analyzeDecks>[number]`, so drift fails `npm run typecheck` in CI. Pure modules don't reference DOM globals (vitest stays `node`).
 - **Reuse:** `/api/analyze` unchanged (`analysis.scores.power|speed` with `terms[]`, `analysis.bracket.{value, reasons, notChecked}`, `analysis.gameChangers`, `analysis.categories`, `analysis.manaCurve`, `averageCmc`, `landCount`); `buildApp(store)` plus `inject()` with `fixtureIndex`, `fixtureTags`, `deckText` from `app/test/helpers.ts`.
@@ -166,21 +166,21 @@ Follows `docs/design.md`: tokens, deck input card, primary CTA busy rules, resul
 Vitest, Node environment, no jsdom. TS tests in `app/test/` import `../public/*.js`.
 
 **5a.1 — server (`web.test.ts`, via `buildApp(store).inject`):**
-- A1: `GET /` and `/index.html` return 200 `text/html; charset=utf-8` with CSP, `Referrer-Policy`, `nosniff`, `no-cache`. Body has one `<h1>`, `tokens.css` before `app.css`, `<script type="module" src="/main.js">`, and no inline `<script>` body, `<style>`, or `style=`.
+- A1: `GET /` and `/index.html` return 200 `text/html; charset=utf-8` with CSP, `Referrer-Policy`, `nosniff`, `no-cache`. Body has `<meta name="color-scheme" content="light dark">` present; one `<h1>`, `tokens.css` before `app.css`, `<script type="module" src="/main.js">`, and no inline `<script>` body, `<style>`, or `style=`.
 - A1: every `.css`/`.js` file in `public/` returns 200 with the right type and its on-disk body. `HEAD /` returns 200.
 - A1/edge: each path-probing URL returns 404; `POST /` returns 404; `GET /api/health` and `POST /api/analyze` unchanged.
 - A2: four textareas, each with `<label for>` and an `aria-describedby` helper; footer contains "Scryfall" and "Fan Content Policy".
-- A3: `app.css` has no hex, `rgb(`, `hsl(`, or `px` literals outside `var()` fallbacks, except `0`, percentages, unitless numbers, and the `@media` breakpoints `480px`, `768px`, `1024px` (custom properties can't be used in media queries); `tokens.css` defines every token named in `docs/design.md`.
+- A3: `app.css` has no hex, `rgb(`, `hsl(`, `light-dark(`, or `px` literals outside `var()` fallbacks. The exceptions are `0`, percentages, unitless numbers, the `@media` breakpoints `480px`, `768px`, `1024px` (custom properties can't be used in media queries), and `1px` width/height inside the `.visually-hidden` rule. `tokens.css` defines every token named in `docs/design.md`, sets `color-scheme: light dark` on `:root`, contains no `prefers-color-scheme` query, and its `[data-theme]` rules set only `color-scheme`.
 
 **5a.2 — pure functions:**
 - `html`/`escapeHtml`: escapes all five characters; nested fragments not double-escaped; arrays joined; `null`/`undefined` empty.
 - B5/B6: request builder skips blank and whitespace-only boxes, keeps text verbatim, returns slots (boxes 1 and 3 give `[1,3]` and two decks).
 - B7: all blank gives a validation error and no request.
 - B10: `failureMessage` returns every table row, including a 200 without `decks` and a length mismatch.
-- C12: slot 3 renders "Deck 3" and `deck-3` (not the response name); partners joined with " + "; identity `["W","U","G"]` renders tags W, U, G in order with hidden "White", "Blue", "Green"; empty identity renders `C` with "Colorless".
-- C13: an error deck renders the header, the "Couldn't analyze" heading, each error message with ⚠, a card list for errors with cards, any warnings after the banner, and no "Bracket", "Power", or "Speed" text.
-- C14: a warning renders the ⓘ notice and a card list with "N cards"; no danger class.
-- C15: "Bracket 3", "Estimated minimum", and the combos line when `notChecked` has `"combos"` (absent otherwise); "Power 4.0 / 10" for 4; Power note present only when the combos term is `not_checked`; "Speed 3.2 / 10".
+- C12: slot 3 renders "Deck 3" and `deck-3` (not the response name); partners joined with " + "; identity `["W","U","G"]` renders tags W, U, G in order with hidden "White", "Blue", "Green"; empty identity renders `C` with "Colorless"; the card is an `<article>` whose `aria-labelledby` matches the id of its `<h3>` "Deck 3".
+- C13: an error deck renders the header, an `<h4>` "Couldn't analyze" with exactly one ⚠, each error message as a list item with no per-item ⚠, a card list for errors with cards, any warnings after the banner, and no "Bracket", "Power", or "Speed" text.
+- C14: warnings render under an `<h4>` "Warnings"; each warning renders the ⓘ notice and a card list with "N cards"; no danger class.
+- C15: "Bracket 3", "Estimated minimum", and the combos line when `notChecked` has `"combos"` (absent otherwise); "Power 4.0 / 10" for 4; Power note present only when the combos term is `not_checked`; "Speed 3.2 / 10"; Bracket, Power, and Speed headings are `<h4>`s with the shared headline class, and Power/Speed have unique ids per slot.
 - C16: card list is a closed `<details>` with "1 card"/"12 cards"; all 12 names present; the columns class only above 10; empty list renders nothing.
 - B8: `nextState` covers every rule: first submit gives `send: true` and `"skeleton"`; submit with results gives `"previous"`; submit while busy gives `send: false` and an unchanged state; success sets `hasResults` and `"results"`; failure gives `"results"` with previous results and `"empty"` without. The skeleton render has no result cards; the "Previous results" label renders for the `"previous"` view.
 - XSS edge case: the payload renders escaped in a warning card list.
@@ -196,7 +196,7 @@ Vitest, Node environment, no jsdom. TS tests in `app/test/` import `../public/*.
 
 **5c — deck result card details:**
 - E24: reasons with card lists; the no-reasons text.
-- E25: term labels and unknown-key fallback; "2.6 / 3.5" formatting; "5 of 8"; over-cap "11 of 8" with a full bar; curve "avg 2.84, full at 2.0" and "—" for null; not-checked row shows "Not checked", dashed-track class, "—" for Count and Cards, and no "0.0 / 2.0"; card list only when cards are non-empty.
+- E25: term labels and unknown-key fallback; "2.6 / 3.5" formatting; "5 of 8"; over-cap "11 of 8" with a full bar; curve "avg 2.84, full at 2.0" and "—" for null; not-checked row shows "Not checked", dashed-track class, "—" for Count and Cards, and no "0.0 / 2.0"; card list only when cards are non-empty; each breakdown table's `aria-labelledby` equals the id of its Power or Speed `<h4>`.
 - E26: Game Changers count and card list.
 - E27: categories in exact order, "of which" on Counterspells and Board wipes only, 0 as plain text, above 0 as a card list.
 - E28: exact curve aria-label; count and bucket labels; avg and land line, including "—"; all-zero deck has no bars.
@@ -207,12 +207,12 @@ Vitest, Node environment, no jsdom. TS tests in `app/test/` import `../public/*.
 1. (5a.1) `npm run build && npm start`, open `http://127.0.0.1:3000/`; no console or CSP errors.
 2. (5a.2) Paste a valid deck in box 1 and a 99-card deck in box 3, then Analyze. Deck 1 shows results; Deck 3 shows the error banner in its card; labels, colors, and shapes match the boxes everywhere (5b: summary row "Couldn't analyze", outlined legend entry).
 3. (5a.2) First Analyze shows the skeleton and "Analyzing decks…"; a re-run shows the muted "Previous results" label with results at full contrast.
-4. Keyboard only: Tab order follows visual order and the focus ring is visible everywhere (5a.1). Enter on Analyze submits, every card list opens with Enter/Space, and focus lands on Results after success and on the banner after failure (5a.2). Buttons and (5a.2) every card-list summary are at least 44px tall at 320px width.
+4. Keyboard only: Tab order follows visual order and the focus ring is visible everywhere (5a.1). Enter on Analyze submits, every card list opens with Enter/Space, and focus lands on Results after success and on the banner after failure (the banner sits directly under the Results heading) (5a.2). Buttons and (5a.2) every card-list summary are at least 44px tall at 320px width.
 5. VoiceOver: (5a.1) each textarea's label and helper are read; (5a.2) "Analyzing decks…" then "Analysis complete."; color tags read full names; (5b) the chart label is read and the summary table navigates by row and column; (5c) breakdown tables read Term with Points.
 6. (5a.2) Stop the server and submit: the network message, previous results kept. Restart with an empty cache and submit: the 503 message.
 7. (5b) Paste the same deck in two boxes: points coincide, labels stack with a leader line, the overlap note appears.
-8. Light and dark themes (OS setting and `data-theme` in devtools) are readable.
-9. At 320px and 200% zoom, no page horizontal scroll; (5c) under 480px the Count column moves under the term label.
+8. Light and dark themes (OS setting, and `data-theme` set in devtools) are readable; cards show their 1px border in both themes; native controls and scrollbars follow the theme.
+9. At 320px and 200% zoom, no page horizontal scroll; a 200-character unbroken pasted card name wraps inside its card at 320px with no page scroll; (5c) under 480px the Count column moves under the term label.
 10. Under reduced motion, nothing animates.
 11. (5a.1) Docker (`docker compose up --build`): the page loads at `127.0.0.1:3000`.
 12. (5a.2) Double-click Analyze: the Network tab shows one `POST /api/analyze`.
