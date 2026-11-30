@@ -34,6 +34,16 @@ describe('GET /api/health', () => {
       tagData: { ready: true, updatedAt: '2026-01-02T00:00:00.000Z', missingSlugs: ['gone'] },
     });
   });
+
+  it('returns 503 with tag data ready and card data not ready', async () => {
+    const res = await buildApp({ tags }).inject('/api/health');
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({
+      status: 'starting',
+      cardData: { ready: false, updatedAt: null },
+      tagData: { ready: true, updatedAt: '2026-01-02T00:00:00.000Z', missingSlugs: [] },
+    });
+  });
 });
 
 describe('POST /api/analyze', () => {
@@ -63,6 +73,23 @@ describe('POST /api/analyze', () => {
     expect(res.statusCode).toBe(503);
     expect(res.headers['retry-after']).toBe('10');
     expect(res.json()).toEqual({ error: 'CARD_DATA_UNAVAILABLE', message: 'Card data is still loading. Try again shortly.' });
+  });
+
+  it('starts analyzing once tag data arrives on the same running app', async () => {
+    const store: CardStore = { index, updatedAt };
+    const app = buildApp(store);
+    const payload = { decks: [text(deckText(['Tymna the Weaver'], ['Sol Ring']))] };
+    expect((await app.inject({ method: 'POST', url: '/api/analyze', payload })).statusCode).toBe(503);
+    store.tags = tags;
+    const res = await app.inject({ method: 'POST', url: '/api/analyze', payload });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().decks[0].analysis.categories.fastMana.cards).toEqual(['Sol Ring']);
+  });
+
+  it('still analyzes when some config slugs are missing upstream', async () => {
+    const res = await analyze({ index, updatedAt, tags: { ...tags, missingSlugs: ['tutor'] } }, { decks: [text(deckText(['Tymna the Weaver'], []))] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().decks[0].status).toBe('ok');
   });
 
   it('analyzes mixed valid and invalid decks in input order with default names', async () => {

@@ -29,6 +29,7 @@ describe('categories with real tag data', () => {
     expect(checkOverrides(overrides)).toBe(overrides);
     expect(() => checkOverrides({ rampTags: { exclude: [] } })).toThrow(/unknown category key "rampTags"/);
     expect(() => checkOverrides({ ramp: { exclude: 'Path to Exile' } })).toThrow(/"ramp.exclude" must be an array/);
+    expect(checkOverrides({})).toEqual({});
   });
 
   it.each([
@@ -72,7 +73,9 @@ describe('categories with real tag data', () => {
     ['Collected Company', []],
     ['Blood Moon', ['massLandDenial']],
     ['Harbinger of the Seas', ['massLandDenial']],
-  ])('after the 2026-11-29 corrections, %s is in %j', (name, expected) => {
+    ['Boom // Bust', ['boardWipes', 'interaction', 'massLandDenial']],
+    ['Growing Rites of Itlimoc', ['ramp']],
+  ])('%s is in %j', (name, expected) => {
     expect(member(name)).toEqual(expected);
   });
 
@@ -82,6 +85,10 @@ describe('categories with real tag data', () => {
 
   it('counts Armageddon as mass land denial', () => {
     expect(member('Armageddon')).toContain('massLandDenial');
+  });
+
+  it('lists exactly 53 mass land denial names', () => {
+    expect(massLandDenial).toHaveLength(53);
   });
 
   it('weights by quantity and lists sorted unique names', () => {

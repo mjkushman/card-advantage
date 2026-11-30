@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { categories } from '../src/analysis/categories.js';
 import { buildApp } from '../src/app.js';
-import { toCard } from '../src/cards/cardIndex.js';
 import type { CardStore } from '../src/cards/scryfallBulk.js';
-import { deckText, fixtureIndex, fixtureTags } from './helpers.js';
+import { card, deckText, fixtureIndex, fixtureTags } from './helpers.js';
 
 const index = await fixtureIndex();
 const tags = await fixtureTags();
@@ -13,7 +12,6 @@ const analyze = async (text: string) => {
   expect(res.statusCode).toBe(200);
   return res.json().decks[0];
 };
-const card = (raw: object) => toCard({ name: 'Test Card', oracle_id: 'test-oracle', layout: 'normal', type_line: 'Artifact', ...raw })!;
 const KEYS = ['tutors', 'ramp', 'fastMana', 'interaction', 'counterspells', 'boardWipes', 'cardDraw', 'extraTurns', 'massLandDenial'];
 
 describe('categories in the analyze response', () => {
@@ -118,6 +116,15 @@ describe('categories rules on synthetic cards', () => {
     expect(card({ produced_mana: ['C'] }).hasLandFace).toBe(false);
     expect(categories([{ card: modal, quantity: 1 }], new Map()).ramp.count).toBe(0);
     expect(categories([{ card: modal, quantity: 1 }], new Map([['test-oracle', new Set(['rampTags'])]])).ramp.count).toBe(1);
+  });
+
+  it('never puts a card with a land front face in ramp, even with the ramp tag', () => {
+    const abbey = card({ layout: 'transform', card_faces: [{ name: 'A', type_line: 'Land' }, { name: 'B', type_line: 'Legendary Creature' }], produced_mana: ['C'] });
+    expect(categories([{ card: abbey, quantity: 1 }], new Map([['test-oracle', new Set(['rampTags'])]])).ramp.count).toBe(0);
+  });
+
+  it('treats a card whose faces lack type lines as having no land face', () => {
+    expect(card({ card_faces: [{ name: 'A' }, { name: 'B' }] }).hasLandFace).toBe(false);
   });
 
   it('applies category overrides last, leaving other categories alone', () => {

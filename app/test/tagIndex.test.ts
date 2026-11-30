@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import tagCategories from '../src/analysis/data/tag-categories.json' with { type: 'json' };
-import { buildTagIndex, checkCategoryRoots, type Tag } from '../src/cards/tagIndex.js';
+import { buildTagIndex, checkCategoryRoots, loadTagFile } from '../src/cards/tagIndex.js';
+import { keys, tag, TAG_FIXTURE } from './helpers.js';
 
-const tag = (slug: string, childIds: string[], oracleIds: string[], aliases: string[] = []): Tag => ({ id: slug, slug, aliases, childIds, oracleIds });
 const tags = [
   tag('tutor', ['tutor-card', 'tutor-to'], ['root-card']),
   tag('tutor-card', ['tutor-deep'], ['demonic', 'cultivate-like']),
@@ -12,7 +12,6 @@ const tags = [
   tag('counterspell', [], ['counter'], ['counter']),
   tag('unrelated', [], ['demonic', 'mill']),
 ];
-const keys = (index: Map<string, Set<string>>, id: string) => [...(index.get(id) ?? [])].sort();
 
 describe('buildTagIndex', () => {
   const { index, missingSlugs } = buildTagIndex(tags, {
@@ -50,6 +49,14 @@ describe('buildTagIndex', () => {
     expect([...build([], grown).index.keys()]).toEqual(['impulse-own']);
     expect([...build(['draw']).index.keys()].sort()).toEqual(['company', 'draw-own', 'impulse-own']);
   });
+
+  it('adds exactly the fixture cards tagged impulse itself to cardDraw', async () => {
+    const raw = await loadTagFile(TAG_FIXTURE);
+    const impulse = raw.find((t) => t.slug === 'impulse')!;
+    const { includeExact: _, ...withoutExact } = tagCategories.cardDraw;
+    const members = (cardDraw: typeof withoutExact) => [...buildTagIndex(raw, { cardDraw }).index.keys()].sort();
+    expect(members(tagCategories.cardDraw)).toEqual([...new Set([...members(withoutExact), ...impulse.oracleIds])].sort());
+  });
 });
 
 describe('checkCategoryRoots', () => {
@@ -57,7 +64,16 @@ describe('checkCategoryRoots', () => {
     expect(checkCategoryRoots(tagCategories)).toBe(tagCategories);
   });
 
+  it('accepts empty lists for every field', () => {
+    const config = { k: { include: [], includeExact: [], exclude: [] } };
+    expect(checkCategoryRoots(config)).toBe(config);
+  });
+
   it.each([
+    [{ k: null }, /"k" needs an include array/],
+    [{ k: { include: null } }, /k\.include/],
+    [{ k: { include: ['a'], exclude: ['b', 7] } }, /k\.exclude/],
+    [{ k: { include: ['a'], includeExact: [null] } }, /k\.includeExact/],
     [{ k: { include: ['a'], descendants: false } }, /k\.descendants/],
     [{ k: { include: ['a'], includeExact: 'b' } }, /k\.includeExact/],
     [{ k: { include: [{ slug: 'a' }] } }, /k\.include/],

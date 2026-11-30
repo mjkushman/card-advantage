@@ -3,10 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildTagIndex, loadTagFile, type Tag } from '../src/cards/tagIndex.js';
-
-const tag = (slug: string, childIds: string[], oracleIds: string[], aliases: string[] = []): Tag => ({ id: slug, slug, aliases, childIds, oracleIds });
-const keys = (index: Map<string, Set<string>>, id: string) => [...(index.get(id) ?? [])].sort();
+import { buildTagIndex, loadTagFile } from '../src/cards/tagIndex.js';
+import { keys, tag } from './helpers.js';
 
 describe('buildTagIndex edge cases', () => {
   it('terminates on a tag that lists itself as a child', () => {
@@ -66,6 +64,32 @@ describe('buildTagIndex edge cases', () => {
     const tags = [tag('root', ['left', 'right'], []), tag('left', [], ['a']), tag('right', [], ['a'])];
     const { index } = buildTagIndex(tags, { k: { include: ['root'] } });
     expect(keys(index, 'a')).toEqual(['k']);
+  });
+});
+
+describe('includeExact edge cases', () => {
+  const tags = [tag('impulse', ['impulse-creature'], ['impulse-own']), tag('impulse-creature', [], ['company'])];
+  const members = (roots: Parameters<typeof buildTagIndex>[1], from = tags) => [...buildTagIndex(from, roots).index.keys()].sort();
+
+  it('drops an includeExact tag that is also excluded', () => {
+    expect(members({ k: { include: [], includeExact: ['impulse'], exclude: ['impulse'] } })).toEqual([]);
+  });
+
+  it('drops an includeExact tag that is a descendant of an excluded root', () => {
+    expect(members({ k: { include: [], includeExact: ['impulse'], exclude: ['parent'] } }, [...tags, tag('parent', ['impulse'])])).toEqual([]);
+  });
+
+  it('resolves an includeExact slug through an alias, still without descendants', () => {
+    const aliased = [tag('impulse', ['impulse-creature'], ['impulse-own'], ['old-impulse']), tags[1]];
+    const { index, missingSlugs } = buildTagIndex(aliased, { k: { include: [], includeExact: ['old-impulse'] } });
+    expect([...index.keys()]).toEqual(['impulse-own']);
+    expect(missingSlugs).toEqual([]);
+  });
+
+  it('keeps an includeExact tag out of other keys', () => {
+    const { index } = buildTagIndex(tags, { a: { include: [], includeExact: ['impulse'] }, b: { include: ['impulse-creature'] } });
+    expect(keys(index, 'impulse-own')).toEqual(['a']);
+    expect(keys(index, 'company')).toEqual(['b']);
   });
 });
 
