@@ -13,7 +13,8 @@ export interface ScoringInputs {
 }
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
-const round = (x: number, dp: number) => Math.round(x * 10 ** dp) / 10 ** dp;
+// toPrecision drops float noise so exact halves round up
+const round = (x: number, dp: number) => Math.round(Number((x * 10 ** dp).toPrecision(12))) / 10 ** dp;
 
 const term = (key: string, { count, cards }: Category, cap: number, maxPoints: number): Term =>
   ({ key, points: (Math.min(count, cap) / cap) * maxPoints, maxPoints, input: count, cap, cards, status: 'ok' });
