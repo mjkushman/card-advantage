@@ -1,20 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type Server, type ServerOptions } from 'node:http';
-import { connect, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { RunOptions } from '../src/runner.js';
-import { createMatchServer } from '../src/server.js';
+import { call, cleanup, create, ENV, FAKE, isAlive, listen, ndjson, open, partialPost, start, tempDir, VALID, VALID_TEXT, waitBusy } from './helpers.js';
 
-const FAKE = fileURLToPath(new URL('./fixtures/fake-forge.mjs', import.meta.url));
-const CWD = fileURLToPath(new URL('./fixtures', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const VALID = { decks: [{ dck: 'deck one' }, { dck: 'deck two' }], games: 1, gameClockSeconds: 30 };
-const VALID_TEXT = JSON.stringify(VALID);
-const ENV = { FORGE_HOME: CWD, FORGE_JAR: FAKE, FORGE_VERSION: '9.9.9' };
 // Records each spawn (pid and -D dir) to SPAWN_LOG, then hangs while HANG is set.
 const RECORDER = [
   '-e',
@@ -22,48 +15,7 @@ const RECORDER = [
   '--',
 ];
 
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-let servers: Server[] = [];
-let sockets: Socket[] = [];
-let scratch: string[] = [];
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  sockets.forEach((s) => s.destroy());
-  servers.forEach((s) => (s.closeAllConnections(), s.close()));
-  scratch.forEach((d) => rmSync(d, { recursive: true, force: true }));
-  servers = [];
-  sockets = [];
-  scratch = [];
-});
-
-const tempDir = (prefix: string) => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  scratch.push(dir);
-  return dir;
-};
-
-function create(steps: object[] = [], run: Partial<RunOptions> = {}, options: ServerOptions = {}) {
-  vi.stubEnv('FAKE_FORGE', JSON.stringify(steps));
-  const match = createMatchServer({ port: 0, host: '127.0.0.1', forgeVersion: '9.9.9', run: { command: process.execPath, argsPrefix: [FAKE], cwd: CWD, killGraceMs: 300, ...run } }, options);
-  servers.push(match.server);
-  return match;
-}
-
-async function listen(server: Server) {
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return (server.address() as AddressInfo).port;
-}
-
-const start = async (...args: Parameters<typeof create>) => listen(create(...args).server);
+afterEach(cleanup);
 
 function recorder(hang: boolean) {
   const log = join(tempDir('forge-spawn-log-'), 'spawns');
@@ -78,47 +30,12 @@ function recorder(hang: boolean) {
   return { run: { argsPrefix: RECORDER }, spawns };
 }
 
-function open(port: number, body: string | Buffer | Buffer[] = VALID_TEXT, headers: OutgoingHttpHeaders = { 'Content-Type': 'application/json' }) {
-  return new Promise<IncomingMessage>((resolve, reject) => {
-    const req = httpRequest({ port, host: '127.0.0.1', method: 'POST', path: '/v1/matches', headers }, (res) => resolve(res.on('error', () => {}))).on('error', reject);
-    if (Array.isArray(body)) {
-      body.forEach((b) => req.write(b));
-      req.end();
-    } else {
-      req.end(body);
-    }
-  });
-}
-
-async function call(port: number, body?: string | Buffer | Buffer[], headers?: OutgoingHttpHeaders) {
-  const res = await open(port, body, headers);
-  let text = '';
-  for await (const chunk of res) text += chunk;
-  return { status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) };
-}
-
-const ndjson = (text: string) => text.trimEnd().split('\n').map((l) => JSON.parse(l));
-
-async function partialPost(port: number, declaredLength: number, sent: string) {
-  const socket = connect(port, '127.0.0.1');
-  sockets.push(socket);
-  await new Promise((r) => socket.once('connect', r));
-  socket.on('error', () => {});
-  socket.write(`POST /v1/matches HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: ${declaredLength}\r\n\r\n${sent}`);
-  // Let the server take the slot for this request before the test sends another one.
-  await new Promise((r) => setTimeout(r, 100));
-  return socket;
-}
-
-async function waitBusy(port: number) {
-  await vi.waitFor(async () => expect((await call(port)).status).toBe(503));
-}
-
 describe('client disconnect while the body is being read', () => {
   it('frees the slot and never spawns the child', async () => {
     const { run, spawns } = recorder(false);
-    const port = await start([], run);
-    const socket = await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 10));
+    const { server } = create([], run);
+    const port = await listen(server);
+    const socket = await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 10));
     await waitBusy(port);
     socket.destroy();
     await vi.waitFor(async () => expect((await call(port)).status).toBe(200));
@@ -129,9 +46,10 @@ describe('client disconnect while the body is being read', () => {
     const tmp = tempDir('forge-server-tmp-');
     vi.stubEnv('TMPDIR', tmp);
     const { run, spawns } = recorder(true);
-    const port = await start([], run);
+    const { server } = create([], run);
+    const port = await listen(server);
     for (let i = 0; i < 10; i++) {
-      const socket = await partialPost(port, VALID_TEXT.length, VALID_TEXT);
+      const socket = await partialPost(server, VALID_TEXT.length, VALID_TEXT);
       socket.destroy();
       await vi.waitFor(async () => expect((await call(port, '{')).status).toBe(400));
     }
@@ -154,8 +72,9 @@ describe('single flight races', () => {
   });
 
   it('answers 503 while another request is still sending its body, then runs that request', async () => {
-    const port = await start([{ stdout: 'ran\n' }]);
-    const socket = await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
+    const { server } = create([{ stdout: 'ran\n' }]);
+    const port = await listen(server);
+    const socket = await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
     await waitBusy(port);
     let raw = '';
     socket.on('data', (d) => (raw += d));
@@ -177,8 +96,9 @@ describe('single flight races', () => {
 
 describe('stalled request body', () => {
   it('holds the slot while the client stalls mid-body', async () => {
-    const port = await start();
-    await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
+    const { server } = create();
+    const port = await listen(server);
+    await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
     await waitBusy(port);
     await new Promise((r) => setTimeout(r, 500));
     expect((await call(port)).status).toBe(503);
@@ -190,15 +110,17 @@ describe('stalled request body', () => {
   });
 
   it('frees the slot when requestTimeout cuts off a stalled body', async () => {
-    const port = await start([], {}, { requestTimeout: 300, headersTimeout: 300, connectionsCheckingInterval: 50 });
-    await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
+    const { server } = create([], {}, { requestTimeout: 300, headersTimeout: 300, connectionsCheckingInterval: 50 });
+    const port = await listen(server);
+    await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
     await waitBusy(port);
     await vi.waitFor(async () => expect((await call(port)).status).toBe(200), { timeout: 3000 });
   });
 
   it('frees the slot when requestTimeout cuts off a trickling body', async () => {
-    const port = await start([], {}, { requestTimeout: 300, headersTimeout: 300, connectionsCheckingInterval: 50 });
-    const socket = await partialPost(port, 100_000, '{');
+    const { server } = create([], {}, { requestTimeout: 300, headersTimeout: 300, connectionsCheckingInterval: 50 });
+    const port = await listen(server);
+    const socket = await partialPost(server, 100_000, '{');
     const trickle = setInterval(() => socket.writable && socket.write(' '), 20);
     try {
       await waitBusy(port);
@@ -244,14 +166,11 @@ describe('content type and body framing', () => {
 
   it('stops reading the body once it is over the limit', async () => {
     const declared = 100 * 1024 * 1024;
-    const port = await start();
-    const socket = connect(port, '127.0.0.1');
-    sockets.push(socket);
-    socket.on('error', () => {});
+    const { server } = create();
+    await listen(server);
+    const socket = await partialPost(server, declared, '');
     let raw = '';
     socket.on('data', (d) => (raw += d));
-    await new Promise((r) => socket.once('connect', r));
-    socket.write(`POST /v1/matches HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: ${declared}\r\n\r\n`);
     const chunk = Buffer.alloc(64 * 1024, ' ');
     for (let sent = 0; sent < declared && !socket.destroyed; sent += chunk.length) {
       if (!socket.write(chunk)) await new Promise((r) => (socket.once('drain', r), socket.once('close', r)));
@@ -271,35 +190,6 @@ describe('content type and body framing', () => {
 });
 
 describe('validation edges', () => {
-  it.each([
-    ['', 'body'],
-    ['null', 'body'],
-    ['"text"', 'body'],
-    ['﻿' + VALID_TEXT, 'body'],
-    [JSON.stringify({ ...VALID, decks: [] }), 'decks'],
-    [JSON.stringify({ ...VALID, decks: null }), 'decks'],
-    [JSON.stringify({ ...VALID, decks: ['a', 'b'] }), 'decks[0]'],
-    [JSON.stringify({ ...VALID, decks: [{ dck: 5 }, { dck: 'b' }] }), 'decks[0].dck'],
-    [JSON.stringify({ ...VALID, decks: [{ dck: 'a' }, { dck: null }] }), 'decks[1].dck'],
-    [JSON.stringify({ ...VALID, decks: [{ dck: 'a' }, {}] }), 'decks[1].dck'],
-    [JSON.stringify({ ...VALID, decks: [{ dck: 'a' }, { dck: ['b'] }] }), 'decks[1].dck'],
-    [JSON.stringify({ ...VALID, decks: [{ dck: 'é'.repeat(32 * 1024 + 1) }, { dck: 'b' }] }), 'decks[0].dck'],
-    [JSON.stringify({ decks: VALID.decks, gameClockSeconds: 30 }), 'games'],
-    [JSON.stringify({ decks: VALID.decks, games: 1 }), 'gameClockSeconds'],
-    [JSON.stringify({ ...VALID, games: true }), 'games'],
-    [JSON.stringify({ ...VALID, games: null }), 'games'],
-    [JSON.stringify({ ...VALID, gameClockSeconds: '30' }), 'gameClockSeconds'],
-    [VALID_TEXT.replace('"games":1', '"games":1e400'), 'games'],
-    [JSON.stringify({ ...VALID, seed: null }), 'seed'],
-    [JSON.stringify({ ...VALID, seed: '5' }), 'seed'],
-    [VALID_TEXT.replace('{', '{"__proto__":{"x":1},'), '__proto__'],
-    [VALID_TEXT.replace('"dck":"deck one"', '"dck":"deck one","__proto__":{}'), 'decks[0].__proto__'],
-  ])('400 for %j names %s', async (body, field) => {
-    const res = await call(await start(), body);
-    expect(res.status).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'BAD_REQUEST', message: expect.stringContaining(field) });
-  });
-
   it('accepts the upper bounds and passes them to the child', async () => {
     const port = await start([{ print: 'args' }]);
     const body = { decks: Array.from({ length: 4 }, (_, i) => ({ dck: `d${i}` })), games: 50, gameClockSeconds: 900, seed: 2147483647 };
@@ -355,12 +245,13 @@ describe('logging never contains deck text', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const secret = (extra = {}) => JSON.stringify({ ...VALID, decks: [{ dck: 'SECRET_DECK' }, { dck: 'b' }], ...extra });
-    const port = await start([], { command: '/nonexistent/java' });
+    const { server } = create([], { command: '/nonexistent/java' });
+    const port = await listen(server);
     await call(port, secret({ games: 0 }));
     await call(port, secret().padEnd(301 * 1024, ' '));
     await call(port, secret(), { 'Content-Type': 'text/plain' });
     expect((await call(port, secret())).status).toBe(500);
-    const socket = await partialPost(port, 1000, secret().slice(0, 40));
+    const socket = await partialPost(server, 1000, secret().slice(0, 40));
     await waitBusy(port);
     socket.destroy();
     await vi.waitFor(async () => expect((await call(port, '{')).status).toBe(400));
@@ -394,7 +285,7 @@ describe('shutdown', () => {
   it('resolves promptly while a client is stalled mid-body', async () => {
     const { server, shutdown } = create();
     const port = await listen(server);
-    await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
+    await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
     await waitBusy(port);
     const outcome = await Promise.race([shutdown().then(() => 'resolved'), new Promise((r) => setTimeout(() => r('still waiting after 2 s'), 2000))]);
     expect(outcome).toBe('resolved');
@@ -404,7 +295,7 @@ describe('shutdown', () => {
     const { run, spawns } = recorder(false);
     const { server, shutdown } = create([], run);
     const port = await listen(server);
-    const socket = await partialPost(port, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
+    const socket = await partialPost(server, VALID_TEXT.length, VALID_TEXT.slice(0, 5));
     await waitBusy(port);
     let raw = '';
     socket.on('data', (d) => (raw += d));
@@ -445,6 +336,27 @@ describe('server process', () => {
     const listening = new Promise((r) => proc.stdout.on('data', (d) => String(d).includes('listening') && r(null)));
     return { proc, exited, listening };
   }
+
+  it('on SIGTERM kills the active run, removes its temp dir, and exits 0', async () => {
+    const port = await freePort();
+    const steps = [{ print: 'args' }, { grandchild: true }, { sleep: 10_000 }];
+    const { proc, exited, listening } = launch({ ...ENV, PORT: String(port), HOST: '127.0.0.1', JAVA_BIN: java, FAKE_FORGE: JSON.stringify(steps) });
+    await listening;
+    const res = await open(port);
+    let text = '';
+    for await (const chunk of res) {
+      text += chunk;
+      if (text.includes('grandchild')) break;
+    }
+    const out = ndjson(text.slice(0, text.lastIndexOf('\n'))).map((l) => l.data).join('');
+    const info = JSON.parse(out.slice(0, out.indexOf('\n')));
+    const tmp = info.args[info.args.indexOf('-D') + 1];
+    const pid = Number(/grandchild (\d+)/.exec(text)![1]);
+    proc.kill('SIGTERM');
+    expect((await exited).code).toBe(0);
+    expect(existsSync(tmp)).toBe(false);
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false));
+  }, 15_000);
 
   it('exits non-zero naming PORT when it is not a number', async () => {
     const { exited } = launch({ ...ENV, PORT: 'abc', HOST: '127.0.0.1' });

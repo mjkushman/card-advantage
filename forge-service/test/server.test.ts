@@ -1,62 +1,9 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { request as httpRequest, type IncomingMessage, type Server, type ServerOptions } from 'node:http';
-import { createServer as createNetServer, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import type { RunOptions } from '../src/runner.js';
-import { createMatchServer } from '../src/server.js';
+import { call, cleanup, CWD, ENV, FAKE, isAlive, ndjson, open, start, VALID, VALID_TEXT } from './helpers.js';
 
-const FAKE = fileURLToPath(new URL('./fixtures/fake-forge.mjs', import.meta.url));
-const CWD = fileURLToPath(new URL('./fixtures', import.meta.url));
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const VALID = { decks: [{ dck: 'deck one' }, { dck: 'deck two' }], games: 1, gameClockSeconds: 30 };
-const ENV = { FORGE_HOME: CWD, FORGE_JAR: FAKE, FORGE_VERSION: '9.9.9' };
-
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-let servers: Server[] = [];
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  servers.forEach((s) => (s.closeAllConnections(), s.close()));
-  servers = [];
-});
-
-async function start(steps: object[] = [], run: Partial<RunOptions> = {}, options: ServerOptions = {}) {
-  vi.stubEnv('FAKE_FORGE', JSON.stringify(steps));
-  const { server } = createMatchServer({ port: 0, host: '127.0.0.1', forgeVersion: '9.9.9', run: { command: process.execPath, argsPrefix: [FAKE], cwd: CWD, killGraceMs: 300, ...run } }, options);
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return (server.address() as AddressInfo).port;
-}
-
-function open(port: number, opts: { method?: string; path?: string; body?: unknown; type?: string } = {}) {
-  const { method = 'POST', path = '/v1/matches', body = VALID, type = 'application/json' } = opts;
-  return new Promise<IncomingMessage>((resolve, reject) => {
-    const req = httpRequest({ port, host: '127.0.0.1', method, path, headers: { 'Content-Type': type } }, resolve).on('error', reject);
-    req.end(method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body));
-  });
-}
-
-async function call(port: number, opts: Parameters<typeof open>[1] = {}) {
-  const res = await open(port, opts);
-  let text = '';
-  for await (const chunk of res) text += chunk;
-  return { status: res.statusCode, headers: res.headers, text, json: () => JSON.parse(text) };
-}
-
-const ndjson = (text: string) => text.trimEnd().split('\n').map((l) => JSON.parse(l));
+afterEach(cleanup);
 
 describe('loadConfig', () => {
   it.each(['FORGE_HOME', 'FORGE_JAR', 'FORGE_VERSION'])('fails naming missing %s', (name) => {
@@ -93,10 +40,10 @@ describe('loadConfig', () => {
 describe('routes and request checks', () => {
   it('serves healthz, 404 and 405', async () => {
     const port = await start();
-    expect((await call(port, { method: 'GET', path: '/healthz' })).json()).toEqual({ status: 'ok', forgeVersion: '9.9.9' });
-    const missing = await call(port, { method: 'GET', path: '/nope' });
+    expect((await call(port, '', {}, 'GET /healthz')).json()).toEqual({ status: 'ok', forgeVersion: '9.9.9' });
+    const missing = await call(port, '', {}, 'GET /nope');
     expect([missing.status, missing.json()]).toEqual([404, { error: 'NOT_FOUND' }]);
-    const wrong = await call(port, { path: '/healthz' });
+    const wrong = await call(port, VALID_TEXT, undefined, 'POST /healthz');
     expect([wrong.status, wrong.headers.allow, wrong.json()]).toEqual([405, 'GET', { error: 'METHOD_NOT_ALLOWED' }]);
   });
 
@@ -121,18 +68,36 @@ describe('routes and request checks', () => {
     [{ ...VALID, seed: 1.5 }, 'seed'],
     [{ ...VALID, seed: 2147483648 }, 'seed'],
     [{ ...VALID, extra: 1 }, 'extra'],
+    ['', 'body'],
+    ['null', 'body'],
+    ['"text"', 'body'],
+    ['\ufeff' + VALID_TEXT, 'body'],
+    [{ ...VALID, decks: [] }, 'decks'],
+    [{ ...VALID, decks: null }, 'decks'],
+    [{ ...VALID, decks: ['a', 'b'] }, 'decks[0]'],
+    [deck(5), 'decks[0].dck'],
+    [{ ...VALID, decks: [{ dck: 'a' }, { dck: null }] }, 'decks[1].dck'],
+    [{ ...VALID, decks: [{ dck: 'a' }, {}] }, 'decks[1].dck'],
+    [{ ...VALID, decks: [{ dck: 'a' }, { dck: ['b'] }] }, 'decks[1].dck'],
+    [deck('é'.repeat(32 * 1024 + 1)), 'decks[0].dck'],
+    [{ decks: VALID.decks, gameClockSeconds: 30 }, 'games'],
+    [{ decks: VALID.decks, games: 1 }, 'gameClockSeconds'],
+    [{ ...VALID, games: true }, 'games'],
+    [{ ...VALID, games: null }, 'games'],
+    [{ ...VALID, gameClockSeconds: '30' }, 'gameClockSeconds'],
+    [VALID_TEXT.replace('"games":1', '"games":1e400'), 'games'],
+    [{ ...VALID, seed: null }, 'seed'],
+    [{ ...VALID, seed: '5' }, 'seed'],
+    [VALID_TEXT.replace('{', '{"__proto__":{"x":1},'), '__proto__'],
+    [VALID_TEXT.replace('"dck":"deck one"', '"dck":"deck one","__proto__":{}'), 'decks[0].__proto__'],
   ])('400 for %j names %s', async (body, field) => {
-    const res = await call(await start(), { body });
+    const res = await call(await start(), typeof body === 'string' ? body : JSON.stringify(body));
     expect(res.status).toBe(400);
     expect(res.json()).toMatchObject({ error: 'BAD_REQUEST', message: expect.stringContaining(field) });
   });
 
-  it('415 for a non-JSON content type, 413 over 300 KB, and accepts 4 decks of 64 KB', async () => {
-    const port = await start([{ exit: 0 }]);
-    expect((await call(port, { type: 'text/plain' })).json()).toEqual({ error: 'UNSUPPORTED_MEDIA_TYPE' });
-    const big = await call(port, { body: 'x'.repeat(301 * 1024) });
-    expect([big.status, big.json()]).toEqual([413, { error: 'PAYLOAD_TOO_LARGE' }]);
-    const max = await call(port, { body: { ...VALID, decks: Array(4).fill({ dck: 'x'.repeat(64 * 1024) }) }, type: 'application/json; charset=utf-8' });
+  it('accepts 4 decks of 64 KB', async () => {
+    const max = await call(await start([{ exit: 0 }]), JSON.stringify({ ...VALID, decks: Array(4).fill({ dck: 'x'.repeat(64 * 1024) }) }));
     expect(max.status).toBe(200);
   });
 });
@@ -140,7 +105,7 @@ describe('routes and request checks', () => {
 describe('POST /v1/matches', () => {
   it('streams stdout lines then exactly one end line', async () => {
     const port = await start([{ stdout: 'Game Result: one\n', split: true }, { stdout: 'tail' }, { exit: 2 }]);
-    const res = await call(port, { body: { ...VALID, seed: 7 } });
+    const res = await call(port, JSON.stringify({ ...VALID, seed: 7 }));
     expect([res.status, res.headers['content-type']]).toEqual([200, 'application/x-ndjson']);
     const lines = ndjson(res.text);
     const end = lines.pop();
@@ -200,47 +165,10 @@ describe('POST /v1/matches', () => {
   it('logs one line per run without deck text or stdout', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const port = await start([{ stdout: 'SECRET_OUT\n' }, { stderr: 'An unsupported card was requested: X\n' }]);
-    await call(port, { body: { ...VALID, decks: [{ dck: 'SECRET_DECK' }, { dck: 'b' }] } });
+    await call(port, JSON.stringify({ ...VALID, decks: [{ dck: 'SECRET_DECK' }, { dck: 'b' }] }));
     expect(log).toHaveBeenCalledTimes(1);
     const line = String(log.mock.calls[0][0]);
     expect(line).not.toMatch(/SECRET|unsupported/);
     expect(JSON.parse(line)).toMatchObject({ decks: 2, games: 1, gameClockSeconds: 30, exitCode: 0, timedOut: false, aborted: true, abortedLines: 1, stdoutTruncated: false, durationMs: expect.any(Number) });
   });
-});
-
-describe('server process', () => {
-  it('on SIGTERM kills the active run, removes its temp dir, and exits 0', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'forge-server-test-'));
-    try {
-      execFileSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', join(ROOT, 'tsconfig.json'), '--outDir', join(dir, 'dist')]);
-      writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-      writeFileSync(join(dir, 'java'), `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
-      const free = createNetServer().listen(0);
-      await new Promise((r) => free.once('listening', r));
-      const port = (free.address() as AddressInfo).port;
-      await new Promise((r) => free.close(r));
-
-      const env = { ...process.env, ...ENV, PORT: String(port), HOST: '127.0.0.1', JAVA_BIN: join(dir, 'java'), FAKE_FORGE: JSON.stringify([{ print: 'args' }, { grandchild: true }, { sleep: 10_000 }]) };
-      const proc = spawn(process.execPath, [join(dir, 'dist/server.js')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
-      const exited = new Promise((r) => proc.on('exit', r));
-      await new Promise((r) => proc.stdout.on('data', (d) => String(d).includes('listening') && r(null)));
-
-      const res = await open(port);
-      let text = '';
-      for await (const chunk of res) {
-        text += chunk;
-        if (text.includes('grandchild')) break;
-      }
-      const out = ndjson(text.slice(0, text.lastIndexOf('\n'))).map((l) => l.data).join('');
-      const info = JSON.parse(out.slice(0, out.indexOf('\n')));
-      const tmp = info.args[info.args.indexOf('-D') + 1];
-      const pid = Number(/grandchild (\d+)/.exec(text)![1]);
-      proc.kill('SIGTERM');
-      expect(await exited).toBe(0);
-      expect(existsSync(tmp)).toBe(false);
-      await vi.waitFor(() => expect(isAlive(pid)).toBe(false));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }, 15_000);
 });
