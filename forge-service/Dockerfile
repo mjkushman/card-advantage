@@ -15,15 +15,27 @@ RUN curl -fsSL -o forge.tar.bz2 "https://github.com/Card-Forge/forge/releases/do
  && chmod -R go-w /opt/forge \
  && rm forge.tar.bz2
 
+FROM node:22-bookworm-slim AS build
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
 FROM node:22-bookworm-slim
 ARG FORGE_VERSION
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY --from=eclipse-temurin:21-jre /opt/java/openjdk /opt/java/openjdk
 COPY --from=fetch /opt/forge /opt/forge
+COPY --from=build /build/dist /srv/forge-service/dist
+COPY --from=build /build/package.json /srv/forge-service/package.json
 ENV FORGE_VERSION=${FORGE_VERSION} \
     FORGE_HOME=/opt/forge \
     FORGE_JAR=/opt/forge/forge-gui-desktop-${FORGE_VERSION}-jar-with-dependencies.jar \
     HOME=/home/node
 WORKDIR /opt/forge
 USER node
+EXPOSE 8080
+CMD ["node", "/srv/forge-service/dist/server.js"]
