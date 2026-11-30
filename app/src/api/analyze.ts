@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { analyzeDecks, type AnalyzeInput } from '../analyzeDecks.js';
+import { SCORING_VERSION } from '../analysis/scoring.js';
 import type { CardStore } from '../cards/scryfallBulk.js';
 
 const schema = {
@@ -42,6 +43,7 @@ export function analyzeRoutes(app: FastifyInstance, store: CardStore): void {
     return {
       cardDataUpdatedAt: store.updatedAt!.toISOString(),
       tagDataUpdatedAt: store.tags.updatedAt.toISOString(),
+      scoringVersion: SCORING_VERSION,
       decks: analyzeDecks(req.body, { cards: store.index, tags: store.tags.index }, req.log),
     };
   });

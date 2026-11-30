@@ -1,5 +1,7 @@
 import { basicStats } from './analysis/basicStats.js';
+import { estimateBracket } from './analysis/bracket.js';
 import { categories } from './analysis/categories.js';
+import { scoreDeck } from './analysis/scoring.js';
 import type { CardIndex } from './cards/cardIndex.js';
 import type { TagIndex } from './cards/tagIndex.js';
 import { validateDeck, type ResolvedEntry } from './decks/validate.js';
@@ -33,6 +35,8 @@ function analyzeDeck(deck: AnalyzeInput['decks'][number], i: number, cards: Card
   const name = deck.name ?? (commanders.map((e) => e.card.name).join(' & ') || `Deck ${i + 1}`);
   if (errors.length) return { index: i, name, status: 'error' as const, errors, warnings };
   const all = [...commanders, ...main];
+  const stats = basicStats(all);
+  const inputs = { ...stats, categories: categories(all, tags), combos: { status: 'not_checked' as const } };
   return {
     index: i,
     name,
@@ -45,6 +49,6 @@ function analyzeDeck(deck: AnalyzeInput['decks'][number], i: number, cards: Card
       cardCount,
       colorIdentity,
     },
-    analysis: { ...basicStats(all), categories: categories(all, tags) },
+    analysis: { ...stats, categories: inputs.categories, scores: scoreDeck(inputs), bracket: estimateBracket(inputs) },
   };
 }
