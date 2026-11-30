@@ -20,6 +20,7 @@ describe('static page', () => {
       'cache-control': 'no-cache',
     });
     const body = res.body;
+    expect(body.slice(0, body.indexOf('</head>'))).toContain('<meta name="color-scheme" content="light dark">');
     expect(body.match(/<h1[ >]/g)).toHaveLength(1);
     expect(body.indexOf('tokens.css')).toBeLessThan(body.indexOf('app.css'));
     expect(body).toContain('<script type="module" src="/main.js"></script>');
@@ -37,10 +38,6 @@ describe('static page', () => {
       expect(res.headers['content-security-policy']).toBeUndefined();
       expect(res.body).toBe(read(name));
     }
-  });
-
-  it('answers HEAD /', async () => {
-    expect((await app.inject({ method: 'HEAD', url: '/' })).statusCode).toBe(200);
   });
 
   it.each(['/../package.json', '/%2e%2e/package.json', '/public/index.html', '/main.ts', '/.DS_Store', '/nope.js', '/tsconfig.json'])(
@@ -73,7 +70,7 @@ describe('styles', () => {
     const css = read('app.css')
       .replace(/@media \(min-width: (480|768|1024)px\)/g, '')
       .replace(/\.visually-hidden \{[^}]*\}/, (block) => block.replaceAll('1px', ''));
-    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\d+(\.\d+)?px/i);
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|light-dark\(|\d+(\.\d+)?px/i);
   });
 
   it('defines every token named in docs/design.md', () => {
@@ -83,5 +80,17 @@ describe('styles', () => {
     expect(named.size).toBeGreaterThan(30);
     const defined = new Set([...read('tokens.css').matchAll(/(--[a-z][a-z0-9-]*):/g)].map((m) => m[1]));
     expect([...named].filter((t) => !defined.has(t))).toEqual([]);
+  });
+
+  it('keeps the theme in one place', () => {
+    const tokens = read('tokens.css');
+    expect(tokens).toMatch(/:root \{\s*color-scheme: light dark;/);
+    expect(tokens).not.toContain('prefers-color-scheme');
+    const themeRules = [...tokens.matchAll(/\[data-theme[^{]*\{([^}]*)\}/g)].map((m) => m[1].trim());
+    expect(themeRules).toEqual(['color-scheme: light;', 'color-scheme: dark;']);
+  });
+
+  it('sets inline code in the mono font at the surrounding size', () => {
+    expect(read('app.css')).toMatch(/(^|\n)code \{[^}]*font-family: var\(--font-mono\);[^}]*font-size: inherit;/);
   });
 });

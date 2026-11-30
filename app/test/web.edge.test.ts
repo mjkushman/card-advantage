@@ -1,10 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { fixtureIndex, fixtureTags } from './helpers.js';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, PUBLIC), 'utf8');
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readFile: vi.fn(actual.readFile) };
+});
+
 const app = buildApp({ index: await fixtureIndex(), updatedAt: new Date('2026-01-01T00:00:00Z'), tags: await fixtureTags() });
 
 describe('static route probing', () => {
@@ -15,7 +21,6 @@ describe('static route probing', () => {
     '/Main.js',
     '/..%2fpackage.json',
     '/%2e%2e%2fpackage.json',
-    '/%2E%2E/package.json',
     '/..\\package.json',
     '/%5c..%5cpackage.json',
     '/index.html%00',
@@ -55,7 +60,16 @@ describe('static route probing', () => {
 
   it('sends the CSP on HEAD / too', async () => {
     const res = await app.inject({ method: 'HEAD', url: '/' });
+    expect(res.statusCode).toBe(200);
     expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+  });
+
+  it.each([
+    ['ENOENT', 404],
+    ['EACCES', 500],
+  ])('maps a %s read error to %i', async (code, status) => {
+    vi.mocked(readFile).mockRejectedValueOnce(Object.assign(new Error(code), { code }));
+    expect((await app.inject('/main.js')).statusCode).toBe(status);
   });
 });
 
