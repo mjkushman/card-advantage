@@ -7,7 +7,6 @@ For each valid deck, `POST /api/analyze` also returns tag-based card categories,
 - Commander Spellbook combos (slice 4). This slice leaves a seam and builds no client.
 - UI (slice 5). The response carries stable keys; human labels are the UI's job.
 - Calibrating the weights, tag weights (`median`/`strong`/`very_strong` are all treated alike), and per-card overrides beyond the three curated lists in item 7 (fast mana, mass land denial, category overrides). Overrides only remove; there is no per-card "add to category" mechanism.
-- Fixing name resolution (exact name vs. another card's face name). That's a separate PR; see "Dependencies".
 - Refreshing data while the app runs. Data refreshes at startup only, as in 001.
 - Bracket 1 and 5. They depend on intent, so the bracket is never inferred to be 1 or 5.
 
@@ -218,11 +217,7 @@ Error decks are unchanged: they have no `analysis`.
   - Changed: `analyzeDecks.ts` and `api/analyze.ts` (`scoringVersion`).
 - **Callers to keep working:** the slice-1 API tests that assert exact `analysis` or health bodies get updated for the new fields. Nothing else changes for them.
 - **MCP readiness:** `analyzeDecks` stays HTTP-free and takes `{cards, tags}` as plain data.
-- **Dependencies:** name resolution is being fixed in a separate PR, not part of 3b. The new rules are:
-  - An exact full card name beats a face name of another card.
-  - If the exact-name card isn't legal in Commander and a face-name card is, the legal card wins (for example "Chaos" vs. "Chaos, Armed").
-
-  The curated-list "every name resolves" tests resolve through the card index, so they rely on this. If 3b merges first, a list name that collides with another card's face name could resolve to the wrong card. None of today's list names are known to collide, and the tests catch it if one does.
+- **Dependencies:** the curated-list "every name resolves" tests rely on the name-resolution rules from #7 (merged): an exact full name beats another card's face name, and a `not_legal` exact-name card loses to a legal face-name card.
 
 ## UI
 None in this slice. Slice 5 renders `categories`, `scores.*.terms` (`points` / `maxPoints`, `cards`), and `bracket.reasons`, and shows "Combos not checked" when `status:"not_checked"` or `notChecked` includes `"combos"`. The designer should review those patterns then, against `docs/design.md`.
@@ -290,9 +285,9 @@ Each sub-slice is its own PR based on `main`, with no stacking. 3b starts only a
 3. **Cards with a land face count as ramp only via `rampTags`, never via `producedMana`** (item 9). Scryfall's top-level `produced_mana` comes from the land face.
 4. **`category-overrides.json`** removes specific cards from specific categories where the tags are wrong. It starts with Path to Exile and Settle the Wreckage removed from `ramp` (item 7).
 5. **Mass land denial is a curated name list** (`mass-land-denial.json`), not the `mass-land-denial` tag (items 7 and 9). 3c's `MASS_LAND_DENIAL` bracket trigger reads this list.
-6. **Name resolution** (exact name beats another card's face name, and legal beats not-legal) ships in its own PR. It's a dependency, not part of 3b (see "Dependencies").
-7. **`impulse` is included without its descendants**, through a new `includeExact` config list (item 4), rather than by excluding its 19 direct children by name. Only its own 66 cards count.
-8. **All 12 formerly borderline MLD cards are full members** of `mass-land-denial.json`, for 53 names in total (item 7).
+6. **Name resolution** uses the rules from #7 (merged); 3b adds none of its own (see "Dependencies").
+7. **`impulse` is included without its descendants**, through a new `includeExact` config list (item 4). Only its own 66 cards count, not its descendants.
+8. **Included in `mass-land-denial.json` after review:** Back to Basics, Winter Moon, Harbinger of the Seas, Contamination, Infernal Darkness, Fall of the Thran, Planetary Annihilation, Bend or Break, Magus of the Balance, Restore Balance, Worldslayer, and "Zhao, the Moon Slayer", for 53 names in total (item 7).
 9. **Banned MLD cards** (Upheaval, Balance, Limited Resources) stay in the list, matching how banned fast mana is treated.
 
 Spec 000's heuristics table has been updated to match these decisions.

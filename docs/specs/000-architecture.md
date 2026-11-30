@@ -95,7 +95,7 @@ All counts are quantity-weighted, include the commander(s), and exclude cards th
 |---|---|
 | Game Changers | Scryfall `game_changer === true` |
 | Tutors | Has at least one tag in descendants(`tutor`) \ (descendants of `tutor-land`, `tutor-to`, `tutors-by-name`, `tutor-from-opponent`). The exclusion removes *tags* from the set, not cards: almost every real tutor also carries a `tutor-to-*` tag, so excluding cards would drop them all. Demonic and Vampiric Tutor count; Cultivate and Fabled Passage don't. |
-| Ramp | Nonland, and either the card has a tag in descendants(`ramp`), or Scryfall `produced_mana` is non-empty and no face is a Land (top-level `produced_mana` comes from a land face, so spell//land MDFCs only count via tags) |
+| Ramp | Nonland, and either the card has a tag in descendants(`ramp`), or Scryfall `produced_mana` is non-empty and no face is a Land (top-level `produced_mana` comes from a land face, so cards with a land face only count via tags) |
 | Fast mana | Name is in the curated list `app/src/analysis/data/fast-mana.json`. v1 list: Sol Ring, Mana Crypt, Mana Vault, Grim Monolith, Chrome Mox, Mox Diamond, Mox Opal, Mox Amber, Jeweled Lotus, Lotus Petal, Lion's Eye Diamond, Dark Ritual, Cabal Ritual, Rite of Flame, Simian Spirit Guide, Elvish Spirit Guide, Ancient Tomb, Gemstone Caverns. |
 | Interaction | Has a tag in descendants(`removal`) ∪ descendants(`counterspell`) |
 | Counterspells | Has a tag in descendants(`counterspell`). Reported only: a subset of interaction, not scored separately |
